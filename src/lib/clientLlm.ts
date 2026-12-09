@@ -1,0 +1,380 @@
+"use client";
+
+import { parseJudgementText } from "./debate";
+import { mockDebaterStream, mockJudgeStream } from "./mockClient";
+import { debaterPrompt, judgePrompt } from "./prompts";
+import { DEMO_ENDPOINT_ID, FORMAT_MAP } from "./providers";
+import type { CustomEndpoint, DebateConfig, JudgeScore, ScheduleStep, Turn } from "./types";
+
+export interface ResolvedEndpoint {
+  id: string;
+  name: string;
+  format: "openai" | "gemini" | "anthropic" | "mock";
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
+export interface ChatRequest {
+  endpoint: ResolvedEndpoint;
+  system: string;
+  prompt: string;
+  temperature?: number;
+  json?: boolean;
+  maxTokens?: number;
+  signal?: AbortSignal;
+  mock?: () => AsyncGenerator<string>;
+}
+
+export function resolveClientEndpoint(
+  endpointId: string | undefined,
+  endpoints: CustomEndpoint[],
+  direct?: CustomEndpoint,
+): ResolvedEndpoint {
+  if (endpointId === DEMO_ENDPOINT_ID) {
+    return { id: DEMO_ENDPOINT_ID, name: "Simulasi Demo", format: "mock", baseUrl: "", model: "demo", apiKey: "" };
+  }
+  const found = direct ?? endpoints.find((e) => e.id === endpointId);
+  if (!found) {
+    throw new Error("Koneksi AI kustom tidak ditemukan. Tambahkan atau pilih ulang AI di Kelola AI (API).");
+  }
+  const baseUrl = found.baseUrl?.trim() || FORMAT_MAP[found.format]?.defaultBaseUrl || "";
+  const model = found.model?.trim() || "";
+  if (!model) throw new Error(`Model ID pada "${found.name || "AI Kustom"}" belum diisi.`);
+  if (!baseUrl) throw new Error(`Base URL API pada "${found.name || "AI Kustom"}" belum diisi.`);
+  return {
+    id: found.id,
+    name: found.name || model,
+    format: found.format,
+    baseUrl,
+    model,
+    apiKey: found.apiKey?.trim() || "",
+  };
+}
+
+/**
+ * Fetches directly from the browser first; if blocked by CORS and an edge proxy
+ * (`/api/proxy` on Cloudflare Pages) is available, automatically retries via the proxy.
+ */
+async function smartFetch(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const payload = JSON.stringify(body);
+  try {
+    return await fetch(url, {
+      method: "POST",
+      headers,
+      body: payload,
+      signal,
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    // Attempt optional Cloudflare Pages Function proxy if deployed on Cloudflare Pages
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+    try {
+      const proxied = await fetch(`${basePath}/api/proxy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, headers, body }),
+        signal,
+      });
+      // Static hosts (like GitHub Pages) return 404/405 HTML when /api/proxy doesn't exist
+      if (proxied.status !== 404 && proxied.status !== 405) {
+        return proxied;
+      }
+    } catch {
+      /* ignore proxy fallback error and throw descriptive CORS message below */
+    }
+    throw new Error(
+      `Gagal menghubungi endpoint (${(err as Error).message}). Pastikan URL benar dan penyedia API mengizinkan akses browser (CORS), atau deploy lewat Cloudflare Pages agar proxy aktif.`,
+    );
+  }
+}
+
+async function* sseData(res: Response): AsyncGenerator<string> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (line.startsWith("data:")) {
+        const data = line.slice(5).trim();
+        if (data) yield data;
+      }
+    }
+  }
+  const last = buf.trim();
+  if (last.startsWith("data:")) yield last.slice(5).trim();
+}
+
+async function ensureOk(res: Response, label: string) {
+  if (res.ok) return;
+  let detail = "";
+  try {
+    const txt = await res.text();
+    try {
+      const j = JSON.parse(txt);
+      detail = j?.error?.message || j?.message || j?.error || txt;
+    } catch {
+      detail = txt;
+    }
+  } catch {
+    /* ignore */
+  }
+  throw new Error(`${label} (${res.status}): ${String(detail).slice(0, 400)}`);
+}
+
+const isReasoningModel = (model: string) => /^(o\d|gpt-5)/i.test(model);
+
+function buildOpenAIUrl(baseUrl: string) {
+  const clean = baseUrl.replace(/\/+$/, "");
+  if (/\/chat\/completions$/i.test(clean)) return clean;
+  return `${clean}/chat/completions`;
+}
+
+function buildAnthropicUrl(baseUrl: string) {
+  const clean = baseUrl.replace(/\/+$/, "");
+  if (/\/messages$/i.test(clean)) return clean;
+  if (/\/v1$/i.test(clean)) return `${clean}/messages`;
+  return `${clean}/v1/messages`;
+}
+
+async function openaiCompatible(req: ChatRequest): Promise<AsyncGenerator<string>> {
+  const { endpoint } = req;
+  const url = buildOpenAIUrl(endpoint.baseUrl);
+  const body: Record<string, unknown> = {
+    model: endpoint.model,
+    stream: true,
+    messages: [
+      { role: "system", content: req.system },
+      { role: "user", content: req.prompt },
+    ],
+  };
+  if (typeof req.maxTokens === "number" && !isReasoningModel(endpoint.model)) {
+    body.max_tokens = req.maxTokens;
+  }
+  if (!isReasoningModel(endpoint.model) && typeof req.temperature === "number") {
+    body.temperature = req.temperature;
+  }
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (endpoint.apiKey) headers.Authorization = `Bearer ${endpoint.apiKey}`;
+  if (/openrouter\.ai/i.test(url)) {
+    headers["HTTP-Referer"] = typeof window !== "undefined" ? window.location.origin : "https://github.com";
+    headers["X-Title"] = "Arena Debat AI";
+  }
+
+  const res = await smartFetch(url, headers, body, req.signal);
+  await ensureOk(res, endpoint.name);
+
+  const ct = res.headers.get("content-type") || "";
+  if (ct.includes("application/json") && !ct.includes("event-stream")) {
+    const j = await res.json();
+    const content = j?.choices?.[0]?.message?.content ?? "";
+    return (async function* () {
+      if (content) yield String(content);
+    })();
+  }
+
+  return (async function* () {
+    for await (const data of sseData(res)) {
+      if (data === "[DONE]") return;
+      let j;
+      try {
+        j = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      if (j.error) throw new Error(`${endpoint.name}: ${j.error.message ?? JSON.stringify(j.error)}`);
+      const delta = j.choices?.[0]?.delta?.content ?? j.choices?.[0]?.message?.content;
+      if (delta) yield String(delta);
+    }
+  })();
+}
+
+async function anthropic(req: ChatRequest): Promise<AsyncGenerator<string>> {
+  const { endpoint } = req;
+  if (!endpoint.apiKey) throw new Error(`API key pada "${endpoint.name}" belum diisi.`);
+  const url = buildAnthropicUrl(endpoint.baseUrl);
+  const body: Record<string, unknown> = {
+    model: endpoint.model,
+    max_tokens: req.maxTokens ?? 2048,
+    stream: true,
+    system: req.system,
+    messages: [{ role: "user", content: req.prompt }],
+  };
+  if (typeof req.temperature === "number") body.temperature = Math.min(1, req.temperature);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-api-key": endpoint.apiKey,
+    "anthropic-version": "2023-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+  };
+  const res = await smartFetch(url, headers, body, req.signal);
+  await ensureOk(res, endpoint.name);
+  return (async function* () {
+    for await (const data of sseData(res)) {
+      let j;
+      try {
+        j = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      if (j.type === "error") throw new Error(`${endpoint.name}: ${j.error?.message ?? "error"}`);
+      if (j.type === "content_block_delta" && j.delta?.type === "text_delta") yield j.delta.text as string;
+      if (j.type === "message_stop") return;
+    }
+  })();
+}
+
+async function gemini(req: ChatRequest): Promise<AsyncGenerator<string>> {
+  const { endpoint } = req;
+  if (!endpoint.apiKey) throw new Error(`API key pada "${endpoint.name}" belum diisi.`);
+  const cleanBase = endpoint.baseUrl.replace(/\/+$/, "");
+  const generationConfig: Record<string, unknown> = {};
+  if (typeof req.temperature === "number") generationConfig.temperature = req.temperature;
+  if (typeof req.maxTokens === "number") generationConfig.maxOutputTokens = req.maxTokens;
+  if (req.json) generationConfig.responseMimeType = "application/json";
+
+  const url = `${cleanBase}/models/${encodeURIComponent(endpoint.model)}:streamGenerateContent?alt=sse`;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-goog-api-key": endpoint.apiKey,
+  };
+  const body = {
+    systemInstruction: { parts: [{ text: req.system }] },
+    contents: [{ role: "user", parts: [{ text: req.prompt }] }],
+    generationConfig,
+  };
+  const res = await smartFetch(url, headers, body, req.signal);
+  await ensureOk(res, endpoint.name);
+  return (async function* () {
+    for await (const data of sseData(res)) {
+      let j;
+      try {
+        j = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      if (j.error) throw new Error(`${endpoint.name}: ${j.error.message}`);
+      const parts = j.candidates?.[0]?.content?.parts ?? [];
+      for (const p of parts) if (p.text && !p.thought) yield p.text as string;
+    }
+  })();
+}
+
+export async function streamClientChat(req: ChatRequest): Promise<AsyncGenerator<string>> {
+  switch (req.endpoint.format) {
+    case "openai":
+      return openaiCompatible(req);
+    case "anthropic":
+      return anthropic(req);
+    case "gemini":
+      return gemini(req);
+    case "mock":
+      if (!req.mock) throw new Error("Mode simulasi tidak tersedia.");
+      return req.mock();
+  }
+}
+
+export async function completeClientChat(req: ChatRequest): Promise<string> {
+  let out = "";
+  for await (const chunk of await streamClientChat(req)) out += chunk;
+  return out;
+}
+
+export async function streamDebaterTurn(
+  config: DebateConfig,
+  prior: Turn[],
+  step: ScheduleStep,
+  endpoints: CustomEndpoint[],
+  signal?: AbortSignal,
+): Promise<AsyncGenerator<string>> {
+  const debater = config.debaters[step.side];
+  const endpoint = resolveClientEndpoint(debater.endpointId, endpoints);
+  const { system, prompt } = debaterPrompt(config, prior, step);
+  return streamClientChat({
+    endpoint,
+    system,
+    prompt,
+    temperature: debater.temperature,
+    signal,
+    mock: mockDebaterStream(config, step, prior.length),
+  });
+}
+
+export async function evaluateJudgeTurn(
+  config: DebateConfig,
+  prior: Turn[],
+  turn: Turn,
+  judgeId: string,
+  endpoints: CustomEndpoint[],
+  signal?: AbortSignal,
+): Promise<JudgeScore> {
+  const judge = config.judges.find((j) => j.id === judgeId);
+  if (!judge) return { judgeId, scores: {}, comment: "", average: NaN, error: "Juri tidak ditemukan." };
+  const { system, prompt } = judgePrompt(config, prior, turn, judge);
+
+  let lastErr = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const endpoint = resolveClientEndpoint(judge.endpointId, endpoints);
+      const raw = await completeClientChat({
+        endpoint,
+        system,
+        prompt:
+          attempt === 0
+            ? prompt
+            : prompt +
+              (config.language === "id"
+                ? "\n\nPENTING: balas HANYA satu objek JSON valid."
+                : "\n\nIMPORTANT: reply with a single valid JSON object ONLY."),
+        temperature: 0.2,
+        json: true,
+        maxTokens: 1024,
+        signal,
+        mock: mockJudgeStream(config, turn.content),
+      });
+      const parsed = parseJudgementText(raw, config);
+      return { judgeId, ...parsed };
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      lastErr = (e as Error).message;
+      if (/API key|400|401|403|404|belum diisi|tidak ditemukan|CORS/i.test(lastErr)) break;
+    }
+  }
+  return { judgeId, scores: {}, comment: "", average: NaN, error: lastErr };
+}
+
+export async function testCustomEndpoint(
+  ep: CustomEndpoint,
+  signal?: AbortSignal,
+): Promise<{ ok: true; reply: string; latencyMs: number } | { ok: false; error: string }> {
+  const t0 = Date.now();
+  try {
+    const endpoint = resolveClientEndpoint(ep.id, [], ep);
+    const reply = await completeClientChat({
+      endpoint,
+      system: "Reply concisely.",
+      prompt: "Reply with the single word: OK",
+      temperature: 0,
+      maxTokens: 32,
+      signal,
+    });
+    return {
+      ok: true,
+      reply: reply.trim().slice(0, 80) || "OK",
+      latencyMs: Date.now() - t0,
+    };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}

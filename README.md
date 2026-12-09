@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Arena Debat AI
 
-## Getting Started
+Aplikasi web debat AI terinspirasi dari format **AI Debates** (*Clarified Mind*): dua AI beradu argumen (Pembukaan → Sanggahan → Penutup), sementara **panel juri** menilai setiap giliran dari **0–100** pada **5 indikator penilaian**.
 
-First, run the development server:
+Proyek ini dikemas sebagai **Static Web App (`output: "export"`)** sehingga dapat langsung di-*deploy* gratis dan diakses dari mana saja melalui **GitHub Pages** maupun **Cloudflare Pages**.
+
+## Fitur Utama
+
+1. **Debat Manual (Copy-Paste Prompt)** — *Tanpa API Key*
+   - Sistem merakit otomatis **Prompt Debater** untuk tiap babak (beserta konteks transkrip) dan **Prompt Juri** 5 indikator.
+   - Tinggal *copy-paste* ke chat AI mana pun yang dibuka di browser, lalu tempel balasan argumen & skor ke arena.
+2. **Debat Otomatis dengan Custom API**
+   - Bebas mendaftarkan koneksi API sesuai AI yang kamu punya (Nama tampilan, Format protokol endpoint *OpenAI-Compatible / Google Gemini REST / Anthropic Messages*, Base URL, Model ID, dan API Key) lengkap dengan tombol **Tes Koneksi**.
+   - Kunci API dan riwayat debat disimpan langsung di browser pengguna masing-masing (`localStorage`).
+3. **5 Indikator Penilaian Juri (0–100)**
+   - *Logika & Penalaran*, *Bukti & Fakta*, *Ketajaman Sanggahan*, *Kejelasan & Fokus*, serta *Daya Persuasi & Etika*.
+
+---
+
+## Cara Deploy Agar Bisa Diakses di Mana Saja
+
+### Opsi 1 — GitHub Pages (Gratis & Otomatis via GitHub Actions)
+
+Workflow otomatis sudah disiapkan di [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml):
+
+1. Push repositori ini ke GitHub (branch `main`).
+2. Buka repositori di GitHub → **Settings** → **Pages**.
+3. Pada bagian **Build and deployment → Source**, pilih **GitHub Actions**.
+4. Setiap push ke `main` akan otomatis mem-*build* dan menerbitkan web di `https://<username>.github.io/<nama-repo>/`.
+
+### Opsi 2 — Cloudflare Pages (Gratis + Edge Proxy CORS Otomatis)
+
+Dilengkapi konfigurasi [`wrangler.toml`](./wrangler.toml) dan Cloudflare Pages Function [`functions/api/proxy.ts`](./functions/api/proxy.ts) sehingga endpoint API kustom yang tidak mengaktifkan CORS browser tetap bisa dipanggil lancar lewat *edge proxy* Cloudflare:
+
+1. Masuk ke dashboard **Cloudflare** → **Workers & Pages** → **Create** → tab **Pages** → **Connect to Git**.
+2. Pilih repositori GitHub proyek ini.
+3. Isi pengaturan build:
+   - **Build command**: `npm run build`
+   - **Build output directory**: `out`
+4. Klik **Save and Deploy** — web langsung online di `https://<nama-proyek>.pages.dev`!
+
+---
+
+## Menjalankan Secara Lokal
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Untuk membangun folder statis `out/`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run build
+npm run start
+```

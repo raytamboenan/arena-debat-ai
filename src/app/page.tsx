@@ -1,69 +1,809 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
 
-export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import CustomAIManager from "@/components/CustomAIManager";
+import ModelPicker from "@/components/ModelPicker";
+import {
+  IconArrowLeft,
+  IconBolt,
+  IconChevron,
+  IconCopy,
+  IconPlay,
+  IconPlus,
+  IconSpark,
+  IconTrash,
+} from "@/components/icons";
+import {
+  applyDemoMode,
+  applyPreset,
+  buildSchedule,
+  createDebate,
+  defaultConfig,
+  defaultCriteria,
+  isDefaultCriteria,
+  PRESETS,
+  uid,
+} from "@/lib/debate";
+import { DEMO_ENDPOINT_ID } from "@/lib/providers";
+import { getDraft, saveDebate, setDraft } from "@/lib/storage";
+import { useEndpoints } from "@/lib/useKeyStatus";
+import type { CustomEndpoint, DebateConfig, DebateMode, Debater, Lang } from "@/lib/types";
+
+const WORD_LIMITS = [80, 150, 250, 400];
+const MAX_JUDGES = 8;
+
+export default function SetupPage() {
+  const router = useRouter();
+  const ai = useEndpoints();
+  const [selectedMode, setSelectedMode] = useState<DebateMode | null>(null);
+  const [cfg, setCfg] = useState<DebateConfig>(() => defaultConfig("manual", "id"));
+  const [showAIManager, setShowAIManager] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+
+  // Listen to "Debat Baru" header click to return to the 2-choice screen
+  useEffect(() => {
+    const onReset = () => {
+      setSelectedMode(null);
+      setError("");
+    };
+    window.addEventListener("arena:reset-mode", onReset);
+    return () => window.removeEventListener("arena:reset-mode", onReset);
+  }, []);
+
+  // Persist draft per mode whenever cfg changes while inside a mode
+  useEffect(() => {
+    if (selectedMode) {
+      setDraft(selectedMode, cfg);
+    }
+  }, [cfg, selectedMode]);
+
+  const chooseMode = (mode: DebateMode) => {
+    setError("");
+    const saved = getDraft(mode);
+    if (saved) {
+      // Ensure API draft binds to available custom endpoints if previously empty
+      if (mode === "api" && ai.endpoints.length > 0) {
+        const fallbackA = ai.endpoints[0].id;
+        const fallbackB = (ai.endpoints[1] ?? ai.endpoints[0]).id;
+        setCfg({
+          ...saved,
+          mode: "api",
+          debaters: [
+            { ...saved.debaters[0], endpointId: saved.debaters[0].endpointId || fallbackA },
+            { ...saved.debaters[1], endpointId: saved.debaters[1].endpointId || fallbackB },
+          ],
+          judges: saved.judges.map((j, idx) => ({
+            ...j,
+            endpointId: j.endpointId || ai.endpoints[idx % ai.endpoints.length].id,
+          })),
+        });
+      } else {
+        setCfg({ ...saved, mode });
+      }
+    } else {
+      setCfg(defaultConfig(mode, "id", ai.endpoints));
+    }
+    setShowAIManager(mode === "api" && ai.endpoints.length === 0);
+    setSelectedMode(mode);
+  };
+
+  // Auto-fill unassigned API slots when user creates a new custom AI
+  const handleUpsertEndpoint = (ep: CustomEndpoint) => {
+    ai.upsert(ep);
+    setCfg((c) => {
+      if (c.mode !== "api") return c;
+      return {
+        ...c,
+        debaters: [
+          { ...c.debaters[0], endpointId: c.debaters[0].endpointId || ep.id },
+          { ...c.debaters[1], endpointId: c.debaters[1].endpointId || ep.id },
+        ],
+        judges: c.judges.map((j) => ({ ...j, endpointId: j.endpointId || ep.id })),
+      };
+    });
+  };
+
+  const handleRemoveEndpoint = (id: string) => {
+    ai.remove(id);
+    setCfg((c) => {
+      if (c.mode !== "api") return c;
+      return {
+        ...c,
+        debaters: c.debaters.map((d) => (d.endpointId === id ? { ...d, endpointId: "" } : d)) as [Debater, Debater],
+        judges: c.judges.map((j) => (j.endpointId === id ? { ...j, endpointId: "" } : j)),
+      };
+    });
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Screen 1: Two-System Chooser                                        */
+  /* ------------------------------------------------------------------ */
+
+  if (!selectedMode) {
+    return (
+      <>
+        <section className="mode-hero">
+          <div className="eyebrow">Pilih Sistem Debat</div>
+          <h1 className="display">
+            Dua AI berdebat. <em>Panel juri</em> menilai.
           </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="lede">
+            Pilih cara menjalankan debat sebelum mengatur topik, persona debater, dan 5 indikator penilaian juri.
+          </p>
+        </section>
+
+        <section className="mode-grid" aria-label="Pilihan sistem debat">
+          {/* Choice 1: Manual Copy-Paste */}
+          <button
+            id="choose-manual"
+            type="button"
+            className="mode-card mode-card--manual"
+            onClick={() => chooseMode("manual")}
+          >
+            <div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="mode-card__num">01</span>
+                <span className="tag tag--gold">
+                  <IconCopy size={12} /> Tanpa API Key
+                </span>
+              </div>
+              <h2 className="mode-card__title">Debat Manual (Copy-Paste Prompt)</h2>
+              <p className="mode-card__desc">
+                Sistem otomatis menyusun prompt siap salin untuk setiap babak debater dan setiap juri. Kamu tinggal{" "}
+                <i>copy-paste</i> ke AI mana pun yang kamu buka di browser, lalu tempel hasilnya ke arena.
+              </p>
+              <ol className="mode-steps">
+                <li>
+                  <b>01</b>
+                  <span>Salin prompt giliran otomatis beserta transkrip debat sejauh ini.</span>
+                </li>
+                <li>
+                  <b>02</b>
+                  <span>Tempel argumen balasan AI ke arena giliran demi giliran.</span>
+                </li>
+                <li>
+                  <b>03</b>
+                  <span>Salin prompt juri (5 indikator) atau isi skor 0–100 langsung di papan skor.</span>
+                </li>
+              </ol>
+            </div>
+            <div className="mode-card__cta">
+              <span>Mulai dengan Debat Manual</span>
+              <span aria-hidden>→</span>
+            </div>
+          </button>
+
+          {/* Choice 2: Automated Custom API */}
+          <button
+            id="choose-api"
+            type="button"
+            className="mode-card mode-card--api"
+            onClick={() => chooseMode("api")}
+          >
+            <div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="mode-card__num">02</span>
+                <span className="tag tag--ok">
+                  <IconBolt size={12} /> Custom API · Otomatis
+                </span>
+              </div>
+              <h2 className="mode-card__title">Debat Otomatis dengan API</h2>
+              <p className="mode-card__desc">
+                Bebas tambahkan koneksi API sesuai AI yang kamu punya (tanpa dikunci ke merek tertentu). Seluruh giliran
+                debat dan penilaian 5 indikator oleh panel juri berjalan otomatis secara <i>live</i>.
+              </p>
+              <ol className="mode-steps">
+                <li>
+                  <b>01</b>
+                  <span>Daftarkan AI kustom milikmu (nama, URL endpoint, model ID, & API key).</span>
+                </li>
+                <li>
+                  <b>02</b>
+                  <span>Pasang AI pilihanmu pada Debater A, Debater B, dan masing-masing juri.</span>
+                </li>
+                <li>
+                  <b>03</b>
+                  <span>Argumen mengalir otomatis & panel juri menilai 5 indikator secara paralel.</span>
+                </li>
+              </ol>
+            </div>
+            <div className="mode-card__cta">
+              <span>
+                Mulai dengan Debat Otomatis{" "}
+                {ai.endpoints.length > 0 ? `(${ai.endpoints.length} AI tersimpan)` : ""}
+              </span>
+              <span aria-hidden>→</span>
+            </div>
+          </button>
+        </section>
+      </>
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Screen 2: Debate Setup (Manual or Custom API)                       */
+  /* ------------------------------------------------------------------ */
+
+  const isManual = selectedMode === "manual";
+
+  const set = (patch: Partial<DebateConfig>) => setCfg((c) => ({ ...c, ...patch }));
+  const setDebater = (i: 0 | 1, patch: Partial<Debater>) =>
+    setCfg((c) => {
+      const d = [...c.debaters] as [Debater, Debater];
+      d[i] = { ...d[i], ...patch };
+      return { ...c, debaters: d };
+    });
+
+  const switchLanguage = (lang: Lang) => {
+    if (lang === cfg.language) return;
+    const old = cfg.language;
+    let next: DebateConfig = { ...cfg, language: lang };
+    if (isDefaultCriteria(cfg.criteria, old)) next.criteria = defaultCriteria(lang);
+    const preset = PRESETS.find(
+      (p) => p.topic[old] === cfg.topic && p.a.stance[old] === cfg.debaters[0].stance && p.b.stance[old] === cfg.debaters[1].stance,
+    );
+    if (preset) next = applyPreset(next, preset);
+    setCfg(next);
+  };
+
+  const validEndpointId = (id?: string) =>
+    id === DEMO_ENDPOINT_ID || Boolean(id && ai.endpoints.some((e) => e.id === id));
+
+  const missingAssignments: string[] = [];
+  if (!isManual) {
+    if (!validEndpointId(cfg.debaters[0].endpointId)) missingAssignments.push(`Debater A (${cfg.debaters[0].name || "A"})`);
+    if (!validEndpointId(cfg.debaters[1].endpointId)) missingAssignments.push(`Debater B (${cfg.debaters[1].name || "B"})`);
+    cfg.judges.forEach((j, idx) => {
+      if (!validEndpointId(j.endpointId)) missingAssignments.push(j.name || `Juri ${idx + 1}`);
+    });
+  }
+
+  const resetAll = () => setCfg(defaultConfig(selectedMode, cfg.language, ai.endpoints));
+
+  const start = () => {
+    if (starting) return;
+    setError("");
+    const problems: string[] = [];
+    if (!cfg.topic.trim()) problems.push("topik");
+    cfg.debaters.forEach((d, i) => {
+      if (!d.name.trim()) problems.push(`nama debater ${i ? "B" : "A"}`);
+      if (!d.stance.trim()) problems.push(`posisi debater ${i ? "B" : "A"}`);
+    });
+    if (!cfg.judges.length) problems.push("minimal 1 juri");
+    if (cfg.judges.some((j) => !j.name.trim())) problems.push("nama juri");
+    if (!cfg.criteria.length) problems.push("minimal 1 indikator");
+    if (!isManual && missingAssignments.length > 0) {
+      setError(`Pilih AI kustom terlebih dahulu untuk: ${missingAssignments.join(", ")}.`);
+      return;
+    }
+    if (problems.length) {
+      setError(`Lengkapi dulu: ${problems.join(", ")}.`);
+      return;
+    }
+    setStarting(true);
+    const debate = createDebate({ ...cfg, mode: selectedMode }, ai.endpoints);
+    saveDebate(debate);
+    router.push(isManual ? `/debate?id=${debate.id}` : `/debate?id=${debate.id}&autostart=1`);
+  };
+
+  const totalTurns = buildSchedule(cfg).length;
+  const totalCalls = totalTurns * (1 + cfg.judges.length);
+
+  return (
+    <>
+      <div style={{ marginBottom: 14 }}>
+        <button
+          id="btn-back-modes"
+          type="button"
+          className="btn btn--sm btn--ghost"
+          onClick={() => {
+            setSelectedMode(null);
+            setError("");
+          }}
+        >
+          <IconArrowLeft size={14} /> Ganti Sistem Debat
+        </button>
+      </div>
+
+      <section className="hero">
+        <div>
+          <div className="row" style={{ gap: 8 }}>
+            <span className={isManual ? "tag tag--gold" : "tag tag--ok"}>
+              {isManual ? "Sistem 1 · Debat Manual (Copy-Paste Prompt)" : "Sistem 2 · Debat Otomatis dengan API"}
+            </span>
+            <span className="tag">{cfg.criteria.length} Indikator Juri</span>
+          </div>
+          <h1 className="display" style={{ fontSize: "clamp(28px, 3.8vw, 44px)" }}>
+            {isManual ? (
+              <>
+                Atur debat <em>copy-paste</em>.
+              </>
+            ) : (
+              <>
+                Atur debat <em>otomatis</em>.
+              </>
+            )}
+          </h1>
+          <p className="lede">
+            {isManual
+              ? "Tentukan topik, dua posisi debater, dan daftar juri. Di arena nanti, prompt untuk tiap giliran dan tiap juri siap disalin satu klik."
+              : "Pasangkan AI kustom milikmu ke masing-masing debater dan juri, lalu biarkan seluruh babak & penilaian berjalan otomatis."}
           </p>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="row">
+          {!isManual && (
+            <>
+              <button
+                id="btn-toggle-ai-manager"
+                type="button"
+                className="btn"
+                onClick={() => setShowAIManager((s) => !s)}
+              >
+                <IconPlus size={14} /> Kelola AI Kustom ({ai.endpoints.length})
+              </button>
+              <button
+                id="btn-demo"
+                type="button"
+                className="btn"
+                onClick={() => setCfg((c) => applyDemoMode(c))}
+                title="Gunakan simulasi tanpa memanggil API"
+              >
+                <IconSpark size={14} /> Simulasi Demo
+              </button>
+            </>
+          )}
+          <button id="btn-reset" type="button" className="btn btn--ghost" onClick={resetAll}>
+            Reset
+          </button>
         </div>
-      </main>
-    </div>
+      </section>
+
+      {!isManual && showAIManager && (
+        <section className="card card__body" style={{ marginBottom: 22 }}>
+          <CustomAIManager
+            endpoints={ai.endpoints}
+            onUpsert={handleUpsertEndpoint}
+            onRemove={handleRemoveEndpoint}
+          />
+        </section>
+      )}
+
+      <div className="setup">
+        <div className="setup__main">
+          {/* Topic */}
+          <section className="card">
+            <div className="card__head">
+              <h2 className="h3">Topik debat</h2>
+              <div className="segmented" role="group" aria-label="Bahasa debat">
+                <button
+                  id="lang-id"
+                  type="button"
+                  aria-pressed={cfg.language === "id"}
+                  onClick={() => switchLanguage("id")}
+                >
+                  Bahasa Indonesia
+                </button>
+                <button
+                  id="lang-en"
+                  type="button"
+                  aria-pressed={cfg.language === "en"}
+                  onClick={() => switchLanguage("en")}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+            <div className="card__body">
+              <textarea
+                id="topic"
+                className="textarea textarea--topic"
+                rows={2}
+                value={cfg.topic}
+                placeholder={cfg.language === "id" ? "Contoh: Apakah Tuhan ada?" : "e.g. Does God exist?"}
+                onChange={(e) => set({ topic: e.target.value })}
+              />
+              <div className="presets">
+                {PRESETS.map((p) => (
+                  <button
+                    key={p.key}
+                    id={`preset-${p.key}`}
+                    type="button"
+                    className="chip"
+                    onClick={() => setCfg(applyPreset(cfg, p))}
+                  >
+                    {p.topic[cfg.language]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Debaters */}
+          <section className="versus" aria-label="Debater">
+            {([0, 1] as const).map((i) => {
+              const d = cfg.debaters[i];
+              const side = i === 0 ? "a" : "b";
+              const card = (
+                <div key={i} className={`debater-card debater-card--${side}`}>
+                  <div className="debater-card__head">
+                    <div className={`avatar avatar--${side}`}>{(d.name || (i ? "B" : "A")).charAt(0).toUpperCase()}</div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className={`side-label side-label--${side}`}>Pihak {i ? "B" : "A"}</div>
+                      <input
+                        id={`debater-${side}-name`}
+                        className="input input--name"
+                        value={d.name}
+                        placeholder="Nama debater"
+                        onChange={(e) => setDebater(i, { name: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`debater-${side}-stance`}>Posisi / pendirian</label>
+                    <textarea
+                      id={`debater-${side}-stance`}
+                      className="textarea"
+                      rows={2}
+                      value={d.stance}
+                      onChange={(e) => setDebater(i, { stance: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`debater-${side}-persona`}>Persona & gaya bicara</label>
+                    <textarea
+                      id={`debater-${side}-persona`}
+                      className="textarea"
+                      rows={2}
+                      value={d.persona}
+                      placeholder="Opsional"
+                      onChange={(e) => setDebater(i, { persona: e.target.value })}
+                    />
+                  </div>
+
+                  {isManual ? (
+                    <div className="field">
+                      <label htmlFor={`debater-${side}-ailabel`}>Catatan AI yang dipakai (opsional)</label>
+                      <input
+                        id={`debater-${side}-ailabel`}
+                        className="input"
+                        placeholder="Misal: AI Chat 1 (hanya label pengingat)"
+                        value={d.aiLabel ?? ""}
+                        onChange={(e) => setDebater(i, { aiLabel: e.target.value })}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="field">
+                        <span className="label">Koneksi AI Kustom</span>
+                        <ModelPicker
+                          id={`debater-${side}-endpoint`}
+                          value={d.endpointId}
+                          endpoints={ai.endpoints}
+                          onChange={(endpointId) => setDebater(i, { endpointId })}
+                          onOpenManage={() => setShowAIManager(true)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`debater-${side}-temp`} style={{ display: "flex", justifyContent: "space-between" }}>
+                          <span>Kreativitas (temperature)</span>
+                          <span className="mono">{d.temperature.toFixed(1)}</span>
+                        </label>
+                        <input
+                          id={`debater-${side}-temp`}
+                          type="range"
+                          className="range"
+                          min={0}
+                          max={1.5}
+                          step={0.1}
+                          value={d.temperature}
+                          onChange={(e) => setDebater(i, { temperature: parseFloat(e.target.value) })}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+              return i === 0 ? (
+                card
+              ) : (
+                <div key="b-wrap" style={{ display: "contents" }}>
+                  <div className="versus__vs" aria-hidden>
+                    vs
+                  </div>
+                  {card}
+                </div>
+              );
+            })}
+          </section>
+
+          {/* Judges */}
+          <section className="card">
+            <div className="card__head">
+              <div>
+                <h2 className="h3">Panel juri ({cfg.judges.length})</h2>
+                <p className="hint" style={{ margin: "4px 0 0" }}>
+                  {isManual
+                    ? "Tambahkan nama juri sesuai AI yang ingin kamu pakai menilai (bebas 1 sampai 8 juri)."
+                    : "Pilih koneksi AI kustom untuk masing-masing juri. Tiap juri menilai 5 indikator secara independen."}
+                </p>
+              </div>
+              <button
+                id="btn-add-judge"
+                type="button"
+                className="btn btn--sm"
+                disabled={cfg.judges.length >= MAX_JUDGES}
+                onClick={() =>
+                  set({
+                    judges: [
+                      ...cfg.judges,
+                      {
+                        id: uid("j_"),
+                        name: `Juri ${cfg.judges.length + 1}`,
+                        aiLabel: "",
+                        endpointId: isManual ? undefined : ai.endpoints[0]?.id ?? "",
+                      },
+                    ],
+                  })
+                }
+              >
+                <IconPlus /> Tambah juri
+              </button>
+            </div>
+            <div className="card__body">
+              <div className="judge-list">
+                {cfg.judges.map((j, idx) => (
+                  <div key={j.id} className="judge-row">
+                    <div className="judge-badge">{String(idx + 1).padStart(2, "0")}</div>
+                    <div className="judge-row__fields">
+                      {isManual ? (
+                        <div className="grid-2">
+                          <input
+                            id={`judge-${idx}-name`}
+                            className="input"
+                            value={j.name}
+                            aria-label="Nama juri"
+                            placeholder="Nama juri (mis. Juri 1)"
+                            onChange={(e) =>
+                              set({ judges: cfg.judges.map((x) => (x.id === j.id ? { ...x, name: e.target.value } : x)) })
+                            }
+                          />
+                          <input
+                            id={`judge-${idx}-ailabel`}
+                            className="input"
+                            value={j.aiLabel ?? ""}
+                            aria-label="Catatan AI juri"
+                            placeholder="Catatan AI (opsional)"
+                            onChange={(e) =>
+                              set({ judges: cfg.judges.map((x) => (x.id === j.id ? { ...x, aiLabel: e.target.value } : x)) })
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <input
+                            id={`judge-${idx}-name`}
+                            className="input"
+                            value={j.name}
+                            aria-label="Nama juri"
+                            placeholder="Nama juri"
+                            onChange={(e) =>
+                              set({ judges: cfg.judges.map((x) => (x.id === j.id ? { ...x, name: e.target.value } : x)) })
+                            }
+                          />
+                          <ModelPicker
+                            id={`judge-${idx}-endpoint`}
+                            value={j.endpointId}
+                            endpoints={ai.endpoints}
+                            onChange={(endpointId) =>
+                              set({ judges: cfg.judges.map((x) => (x.id === j.id ? { ...x, endpointId } : x)) })
+                            }
+                            onOpenManage={() => setShowAIManager(true)}
+                          />
+                        </>
+                      )}
+                    </div>
+                    <button
+                      id={`judge-${idx}-remove`}
+                      type="button"
+                      className="btn btn--ghost btn--icon btn--danger"
+                      aria-label={`Hapus ${j.name}`}
+                      onClick={() => set({ judges: cfg.judges.filter((x) => x.id !== j.id) })}
+                    >
+                      <IconTrash />
+                    </button>
+                  </div>
+                ))}
+                {!cfg.judges.length && <p className="hint">Belum ada juri. Tambahkan minimal satu juri.</p>}
+              </div>
+            </div>
+          </section>
+
+          {/* 5 Indicators */}
+          <details className="card disclosure">
+            <summary>
+              <div>
+                <h2 className="h3">Indikator penilaian juri ({cfg.criteria.length} indikator)</h2>
+                <p className="hint" style={{ margin: "4px 0 0" }}>
+                  {cfg.criteria.map((c) => c.name).join(" · ")}
+                </p>
+              </div>
+              <IconChevron className="chev" size={18} />
+            </summary>
+            <div className="card__body" style={{ paddingTop: 0 }}>
+              <div className="criteria-list">
+                {cfg.criteria.map((c, idx) => (
+                  <div key={c.id || idx} className="criteria-row">
+                    <input
+                      id={`crit-${idx}-name`}
+                      className="input"
+                      value={c.name}
+                      aria-label="Nama indikator"
+                      placeholder="Nama indikator"
+                      onChange={(e) =>
+                        set({ criteria: cfg.criteria.map((x, k) => (k === idx ? { ...x, name: e.target.value } : x)) })
+                      }
+                    />
+                    <input
+                      id={`crit-${idx}-desc`}
+                      className="input"
+                      value={c.description}
+                      aria-label="Deskripsi indikator"
+                      placeholder="Deskripsi penilaian"
+                      onChange={(e) =>
+                        set({ criteria: cfg.criteria.map((x, k) => (k === idx ? { ...x, description: e.target.value } : x)) })
+                      }
+                    />
+                    <button
+                      id={`crit-${idx}-remove`}
+                      type="button"
+                      className="btn btn--ghost btn--icon btn--danger"
+                      aria-label={`Hapus indikator ${c.name}`}
+                      onClick={() => set({ criteria: cfg.criteria.filter((_, k) => k !== idx) })}
+                    >
+                      <IconTrash />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="row" style={{ marginTop: 14 }}>
+                <button
+                  id="btn-add-criterion"
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => set({ criteria: [...cfg.criteria, { id: uid("c_"), name: "", description: "" }] })}
+                >
+                  <IconPlus /> Tambah indikator
+                </button>
+                <button
+                  id="btn-reset-criteria"
+                  type="button"
+                  className="btn btn--sm btn--ghost"
+                  onClick={() => set({ criteria: defaultCriteria(cfg.language) })}
+                >
+                  Kembalikan 5 indikator default
+                </button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        {/* Side panel */}
+        <aside className="setup__side">
+          <section className="card start-panel">
+            <h2 className="h2">Format debat</h2>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="label">Ronde sanggahan</span>
+              <div className="stepper">
+                <button
+                  id="rounds-dec"
+                  type="button"
+                  aria-label="Kurangi ronde"
+                  disabled={cfg.rounds <= 0}
+                  onClick={() => set({ rounds: cfg.rounds - 1 })}
+                >
+                  −
+                </button>
+                <output id="rounds-value">{cfg.rounds}</output>
+                <button
+                  id="rounds-inc"
+                  type="button"
+                  aria-label="Tambah ronde"
+                  disabled={cfg.rounds >= 6}
+                  onClick={() => set({ rounds: cfg.rounds + 1 })}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            <div className="field">
+              <span className="label">Panjang maksimum per giliran</span>
+              <div className="segmented" role="group" aria-label="Batas kata" style={{ alignSelf: "flex-start" }}>
+                {WORD_LIMITS.map((w) => (
+                  <button
+                    key={w}
+                    id={`words-${w}`}
+                    type="button"
+                    aria-pressed={cfg.wordLimit === w}
+                    onClick={() => set({ wordLimit: w })}
+                  >
+                    {w} kata
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <hr className="divider" style={{ margin: "4px 0" }} />
+
+            <ul className="summary-list">
+              <li>
+                <span>Sistem</span>
+                <span>{isManual ? "Manual (Copy-Paste)" : "Otomatis (Custom API)"}</span>
+              </li>
+              <li>
+                <span>Alur</span>
+                <span>Pembukaan → {cfg.rounds}× sanggahan → penutup</span>
+              </li>
+              <li>
+                <span>Total giliran</span>
+                <span className="mono">{totalTurns}</span>
+              </li>
+              <li>
+                <span>Juri × indikator</span>
+                <span className="mono">
+                  {cfg.judges.length} × {cfg.criteria.length}
+                </span>
+              </li>
+              {!isManual && (
+                <li>
+                  <span>Total panggilan API</span>
+                  <span className="mono">{totalCalls}</span>
+                </li>
+              )}
+            </ul>
+
+            {!isManual && ai.loaded && missingAssignments.length > 0 && (
+              <div className="warn-box" role="alert">
+                <div>
+                  AI belum dipilih untuk: <b>{missingAssignments.join(", ")}</b>.
+                </div>
+                <div className="row">
+                  <button
+                    id="warn-add-ai"
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => setShowAIManager(true)}
+                  >
+                    Tambah AI Kustom
+                  </button>
+                  <button
+                    id="warn-demo"
+                    type="button"
+                    className="btn btn--sm btn--ghost"
+                    onClick={() => setCfg((c) => applyDemoMode(c))}
+                  >
+                    Pakai Simulasi Demo
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {error && <div className="turn__error">{error}</div>}
+
+            <button
+              id="btn-start"
+              type="button"
+              className="btn btn--primary"
+              onClick={start}
+              disabled={starting || (!isManual && ai.loaded && missingAssignments.length > 0)}
+            >
+              {starting ? <span className="spinner" /> : <IconPlay />}
+              {starting ? "Membuka arena…" : isManual ? "Buka Arena Debat Manual" : "Mulai Debat Otomatis"}
+            </button>
+          </section>
+        </aside>
+      </div>
+    </>
   );
 }

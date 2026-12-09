@@ -1,0 +1,99 @@
+export type Lang = "id" | "en";
+
+export type DebateMode = "manual" | "api";
+
+export type ApiFormat = "openai" | "gemini" | "anthropic" | "mock";
+
+/** User-defined custom AI API connection (never hardcoded to specific AI brands). */
+export interface CustomEndpoint {
+  id: string;
+  name: string;
+  format: Exclude<ApiFormat, "mock">;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
+/** Public snapshot stored inside saved debates (without exposing the secret API key). */
+export interface EndpointSnapshot {
+  id: string;
+  name: string;
+  format: ApiFormat;
+  baseUrl?: string;
+  model: string;
+}
+
+export interface Debater {
+  name: string;
+  stance: string;
+  persona: string;
+  temperature: number;
+  /** Free-text note of which AI is used in Manual Copy-Paste mode (optional). */
+  aiLabel?: string;
+  /** Selected CustomEndpoint id (or "__demo__") in API mode. */
+  endpointId?: string;
+  endpointSnapshot?: EndpointSnapshot;
+}
+
+export interface Judge {
+  id: string;
+  name: string;
+  /** Free-text note of which AI is used in Manual Copy-Paste mode (optional). */
+  aiLabel?: string;
+  /** Selected CustomEndpoint id (or "__demo__") in API mode. */
+  endpointId?: string;
+  endpointSnapshot?: EndpointSnapshot;
+}
+
+export interface Criterion {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface DebateConfig {
+  mode: DebateMode;
+  topic: string;
+  language: Lang;
+  rounds: number;
+  wordLimit: number;
+  debaters: [Debater, Debater];
+  judges: Judge[];
+  criteria: Criterion[];
+}
+
+export type Phase = "opening" | "rebuttal" | "closing";
+
+export interface ScheduleStep {
+  side: 0 | 1;
+  phase: Phase;
+  round: number;
+}
+
+export interface JudgeScore {
+  judgeId: string;
+  scores: Record<string, number>;
+  comment: string;
+  average: number;
+  error?: string;
+}
+
+export interface Turn extends ScheduleStep {
+  id: string;
+  content: string;
+  status: "streaming" | "done" | "error";
+  error?: string;
+  judgements: JudgeScore[];
+  judging: boolean;
+}
+
+export type DebateStatus = "running" | "finished" | "stopped";
+
+export interface Debate {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  config: DebateConfig;
+  turns: Turn[];
+  status: DebateStatus;
+}

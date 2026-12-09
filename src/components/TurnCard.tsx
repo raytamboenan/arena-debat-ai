@@ -1,0 +1,424 @@
+"use client";
+
+import { useState } from "react";
+import { copyToClipboard } from "@/components/ManualWorkbench";
+import { IconCheck, IconChevron, IconCopy, IconEdit, IconRefresh } from "@/components/icons";
+import { fmt, parseJudgementText, phaseLabel, turnScore } from "@/lib/debate";
+import { fullManualJudgePrompt } from "@/lib/prompts";
+import { participantSubtitle } from "@/lib/providers";
+import type { DebateConfig, JudgeScore, Turn } from "@/lib/types";
+
+interface Props {
+  turn: Turn;
+  prior: Turn[];
+  config: DebateConfig;
+  defaultOpen?: boolean;
+  onRetryJudge?: (turnId: string, judgeId: string) => void;
+  onEditTurn?: (turnId: string, content: string) => void;
+  onSaveManualJudge?: (turnId: string, score: JudgeScore) => void;
+  canRetry: boolean;
+}
+
+export default function TurnCard({
+  turn,
+  prior,
+  config,
+  defaultOpen = false,
+  onRetryJudge,
+  onEditTurn,
+  onSaveManualJudge,
+  canRetry,
+}: Props) {
+  const isManual = config.mode === "manual";
+  const [open, setOpen] = useState(defaultOpen);
+  const [editingText, setEditingText] = useState(false);
+  const [draftText, setDraftText] = useState(turn.content);
+
+  // Manual judge entry state
+  const firstUnscoredJudge =
+    config.judges.find((j) => !turn.judgements.some((x) => x.judgeId === j.id && !x.error))?.id ??
+    config.judges[0]?.id ??
+    "";
+  const [activeJudgeId, setActiveJudgeId] = useState(firstUnscoredJudge);
+  const [pasteBox, setPasteBox] = useState("");
+  const [copiedJudge, setCopiedJudge] = useState(false);
+  const [showJudgePrompt, setShowJudgePrompt] = useState(false);
+  const [manualErr, setManualErr] = useState("");
+
+  const activeJudge = config.judges.find((j) => j.id === activeJudgeId) ?? config.judges[0];
+  const existingForActive = turn.judgements.find((x) => x.judgeId === activeJudge?.id);
+
+  const [directScores, setDirectScores] = useState<Record<string, string>>(() =>
+    Object.fromEntries(config.criteria.map((c) => [c.id, String(existingForActive?.scores?.[c.id] ?? 75)])),
+  );
+  const [directComment, setDirectComment] = useState(existingForActive?.comment ?? "");
+
+  const selectJudgeTab = (jid: string) => {
+    setActiveJudgeId(jid);
+    setManualErr("");
+    setPasteBox("");
+    const ex = turn.judgements.find((x) => x.judgeId === jid);
+    setDirectScores(Object.fromEntries(config.criteria.map((c) => [c.id, String(ex?.scores?.[c.id] ?? 75)])));
+    setDirectComment(ex?.comment ?? "");
+  };
+
+  const side = turn.side === 0 ? "a" : "b";
+  const d = config.debaters[turn.side];
+  const score = turnScore(turn);
+  const streaming = turn.status === "streaming";
+  const thinking = streaming && !turn.content;
+  const doneJudges = turn.judgements.length;
+  const showFoot = turn.status === "done" && config.judges.length > 0;
+
+  const handleCopyJudgePrompt = async () => {
+    if (!activeJudge) return;
+    const text = fullManualJudgePrompt(config, prior, turn, activeJudge.name);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedJudge(true);
+      setTimeout(() => setCopiedJudge(false), 2200);
+    } else {
+      setShowJudgePrompt(true);
+    }
+  };
+
+  const handleApplyPastedJudge = () => {
+    if (!activeJudge || !onSaveManualJudge) return;
+    setManualErr("");
+    if (!pasteBox.trim()) {
+      setManualErr("Tempel dulu balasan penilaian dari AI juri.");
+      return;
+    }
+    try {
+      const parsed = parseJudgementText(pasteBox, config);
+      onSaveManualJudge(turn.id, { judgeId: activeJudge.id, ...parsed });
+      setDirectScores(Object.fromEntries(config.criteria.map((c) => [c.id, String(parsed.scores[c.id] ?? 75)])));
+      setDirectComment(parsed.comment);
+      setPasteBox("");
+      // Auto-advance to next unscored judge if any
+      const nextJudge = config.judges.find(
+        (j) => j.id !== activeJudge.id && !turn.judgements.some((x) => x.judgeId === j.id && !x.error),
+      );
+      if (nextJudge) selectJudgeTab(nextJudge.id);
+    } catch (e) {
+      setManualErr((e as Error).message);
+    }
+  };
+
+  const handleSaveDirectScores = () => {
+    if (!activeJudge || !onSaveManualJudge) return;
+    setManualErr("");
+    const scores: Record<string, number> = {};
+    for (const c of config.criteria) {
+      const n = parseInt(directScores[c.id] ?? "0", 10);
+      if (!Number.isFinite(n) || n < 0 || n > 100) {
+        setManualErr(`Nilai "${c.name}" harus angka 0–100.`);
+        return;
+      }
+      scores[c.id] = n;
+    }
+    const vals = Object.values(scores);
+    const average = vals.reduce((a, b) => a + b, 0) / vals.length;
+    onSaveManualJudge(turn.id, {
+      judgeId: activeJudge.id,
+      scores,
+      comment: directComment.trim(),
+      average,
+    });
+    const nextJudge = config.judges.find(
+      (j) => j.id !== activeJudge.id && !turn.judgements.some((x) => x.judgeId === j.id && !x.error),
+    );
+    if (nextJudge) selectJudgeTab(nextJudge.id);
+  };
+
+  return (
+    <article className={`turn turn--${side}`} id={`turn-${turn.id}`}>
+      <div className={`avatar avatar--sm avatar--${side}`} aria-hidden>
+        {d.name.charAt(0).toUpperCase()}
+      </div>
+      <div className="turn__bubble">
+        <div className="turn__meta">
+          <span className="turn__name">{d.name}</span>
+          <span className="tag">{phaseLabel(turn, config.language)}</span>
+          <span className="faint" style={{ fontSize: 12 }}>
+            {participantSubtitle(config.mode, d)}
+          </span>
+          {isManual && onEditTurn && !editingText && (
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              style={{ marginLeft: "auto", padding: "3px 8px", fontSize: 12 }}
+              onClick={() => {
+                setDraftText(turn.content);
+                setEditingText(true);
+              }}
+            >
+              <IconEdit size={13} /> Edit teks
+            </button>
+          )}
+        </div>
+
+        {editingText ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <textarea
+              className="textarea"
+              rows={4}
+              value={draftText}
+              onChange={(e) => setDraftText(e.target.value)}
+            />
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => {
+                  onEditTurn?.(turn.id, draftText);
+                  setEditingText(false);
+                }}
+              >
+                <IconCheck size={14} /> Simpan perubahan
+              </button>
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setEditingText(false)}>
+                Batal
+              </button>
+            </div>
+          </div>
+        ) : thinking ? (
+          <div className="next-up" style={{ padding: 0 }}>
+            <span className="spinner" /> Menyusun argumen…
+          </div>
+        ) : (
+          <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{turn.content}</div>
+        )}
+
+        {turn.status === "error" && <div className="turn__error">⚠ {turn.error}</div>}
+
+        {showFoot && (
+          <div className="turn__foot">
+            <button
+              type="button"
+              className="score-strip"
+              id={`turn-${turn.id}-scores`}
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              disabled={!isManual && !doneJudges}
+            >
+              <span className={`score-strip__total ${Number.isFinite(score) ? "" : "faint"}`}>
+                {turn.judging && !Number.isFinite(score) ? (
+                  <span className="spinner" style={{ display: "inline-block" }} />
+                ) : (
+                  fmt(score)
+                )}
+              </span>
+              <span className="score-strip__judges">
+                {config.judges.map((j) => {
+                  const r = turn.judgements.find((x) => x.judgeId === j.id);
+                  if (!r)
+                    return (
+                      <span key={j.id} className="jpill jpill--pending">
+                        {j.name} <b>{turn.judging ? "…" : isManual ? "Nilai" : "–"}</b>
+                      </span>
+                    );
+                  if (r.error)
+                    return (
+                      <span key={j.id} className="jpill jpill--error" title={r.error}>
+                        {j.name} <b style={{ color: "inherit" }}>!</b>
+                      </span>
+                    );
+                  return (
+                    <span key={j.id} className="jpill">
+                      {j.name} <b>{fmt(r.average, 0)}</b>
+                    </span>
+                  );
+                })}
+              </span>
+              {(isManual || doneJudges > 0) && (
+                <IconChevron
+                  className="faint"
+                  style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform .25s" }}
+                />
+              )}
+            </button>
+
+            {open && isManual && activeJudge && onSaveManualJudge && (
+              <div className="manual-judge-box">
+                <div className="row" style={{ justifyContent: "space-between" }}>
+                  <span className="label">Penilaian Juri Manual ({config.criteria.length} Indikator)</span>
+                  <div className="segmented" role="tablist" aria-label="Pilih juri">
+                    {config.judges.map((j) => {
+                      const r = turn.judgements.find((x) => x.judgeId === j.id && !x.error);
+                      return (
+                        <button
+                          key={j.id}
+                          type="button"
+                          id={`tab-${turn.id}-${j.id}`}
+                          aria-pressed={activeJudge.id === j.id}
+                          onClick={() => selectJudgeTab(j.id)}
+                        >
+                          {j.name} {r ? `(${fmt(r.average, 0)})` : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Copy judge prompt + Paste AI response */}
+                <div className="row">
+                  <button
+                    id={`copy-judge-${turn.id}`}
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={handleCopyJudgePrompt}
+                  >
+                    {copiedJudge ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                    {copiedJudge ? "Prompt Juri Tersalin!" : `Salin Prompt Juri (${activeJudge.name})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--ghost"
+                    onClick={() => setShowJudgePrompt((s) => !s)}
+                  >
+                    {showJudgePrompt ? "Sembunyikan prompt" : "Lihat prompt juri"}
+                  </button>
+                </div>
+
+                {showJudgePrompt && (
+                  <pre className="prompt-preview">
+                    {fullManualJudgePrompt(config, prior, turn, activeJudge.name)}
+                  </pre>
+                )}
+
+                <div className="field">
+                  <label htmlFor={`paste-judge-${turn.id}`}>
+                    Cara 1 — Tempel balasan JSON / skor dari AI Juri ({activeJudge.name})
+                  </label>
+                  <div className="row" style={{ alignItems: "stretch" }}>
+                    <textarea
+                      id={`paste-judge-${turn.id}`}
+                      className="textarea mono"
+                      rows={2}
+                      style={{ flex: 1, fontSize: 12.5, minHeight: 54 }}
+                      placeholder='Tempel jawaban AI juri di sini (mis. {"scores": {...}, "comment": "..."})'
+                      value={pasteBox}
+                      onChange={(e) => setPasteBox(e.target.value)}
+                    />
+                    <button
+                      id={`apply-paste-${turn.id}`}
+                      type="button"
+                      className="btn"
+                      onClick={handleApplyPastedJudge}
+                    >
+                      Terapkan Skor
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <span className="label">Cara 2 — Atau isi / ubah skor 0–100 langsung</span>
+                  <div className="manual-crit-inputs">
+                    {config.criteria.map((c) => (
+                      <div key={c.id} className="manual-crit-field">
+                        <label htmlFor={`direct-${turn.id}-${c.id}`}>
+                          <span>{c.name}</span>
+                        </label>
+                        <input
+                          id={`direct-${turn.id}-${c.id}`}
+                          type="number"
+                          min={0}
+                          max={100}
+                          className="input mono"
+                          style={{ padding: "6px 9px", fontSize: 13.5 }}
+                          value={directScores[c.id] ?? "75"}
+                          onChange={(e) => setDirectScores({ ...directScores, [c.id]: e.target.value })}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <input
+                      id={`comment-${turn.id}`}
+                      className="input"
+                      style={{ flex: 1 }}
+                      placeholder={`Komentar singkat ${activeJudge.name} (opsional)`}
+                      value={directComment}
+                      onChange={(e) => setDirectComment(e.target.value)}
+                    />
+                    <button
+                      id={`save-direct-${turn.id}`}
+                      type="button"
+                      className="btn"
+                      onClick={handleSaveDirectScores}
+                    >
+                      <IconCheck size={14} /> Simpan Skor {activeJudge.name}
+                    </button>
+                  </div>
+                </div>
+
+                {manualErr && <div className="turn__error" style={{ marginTop: 0 }}>{manualErr}</div>}
+              </div>
+            )}
+
+            {open && doneJudges > 0 && (
+              <div className="judge-detail">
+                {config.judges.map((j) => {
+                  const r = turn.judgements.find((x) => x.judgeId === j.id);
+                  if (!r) return null;
+                  return (
+                    <div key={j.id} className="judge-detail__item">
+                      <header>
+                        <span>
+                          <b>{j.name}</b>{" "}
+                          <span className="faint">· {participantSubtitle(config.mode, j)}</span>
+                        </span>
+                        {r.error ? (
+                          canRetry &&
+                          !isManual &&
+                          onRetryJudge && (
+                            <button
+                              type="button"
+                              className="btn btn--sm"
+                              onClick={() => onRetryJudge(turn.id, j.id)}
+                              id={`retry-${turn.id}-${j.id}`}
+                            >
+                              <IconRefresh size={14} /> Nilai ulang
+                            </button>
+                          )
+                        ) : (
+                          <b className="mono" style={{ fontSize: 15 }}>
+                            {fmt(r.average)}
+                          </b>
+                        )}
+                      </header>
+                      {r.error ? (
+                        <p style={{ color: "var(--danger)" }}>{r.error}</p>
+                      ) : (
+                        <>
+                          {r.comment && <p>{r.comment}</p>}
+                          <div className="crit-grid">
+                            {config.criteria.map((c) => {
+                              const v = r.scores[c.id];
+                              return (
+                                <div key={c.id} className="crit">
+                                  <div className="crit__row">
+                                    <span>{c.name}</span>
+                                    <b>{typeof v === "number" ? v : "–"}</b>
+                                  </div>
+                                  <div className={`bar bar--${side}`}>
+                                    <span style={{ width: `${typeof v === "number" ? v : 0}%` }} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}

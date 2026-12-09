@@ -1,11 +1,11 @@
 {
-  "name": "ai-debate",
-  "version": "0.1.0",
+  "name": "arena-debat-ai",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/serve-static.mjs",
     "lint": "eslint"
   },
   "dependencies": {
