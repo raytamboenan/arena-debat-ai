@@ -12,6 +12,10 @@ export interface CustomEndpoint {
   baseUrl: string;
   model: string;
   apiKey: string;
+  /** Max active concurrent requests sharing this API key (default 2; 0 = unlimited). */
+  maxConcurrent?: number;
+  /** Max requests per minute sharing this API key (default 12; 0 = unlimited). */
+  maxPerMinute?: number;
 }
 
 /** Public snapshot stored inside saved debates (without exposing the secret API key). */
@@ -82,6 +86,10 @@ export interface Turn extends ScheduleStep {
   id: string;
   content: string;
   status: "streaming" | "done" | "error";
+  /** True while waiting in the per-key API rate-limit / concurrency queue before streaming begins. */
+  queued?: boolean;
+  /** Judge IDs currently actively executing (as opposed to waiting in the queue). */
+  activeJudgeIds?: string[];
   error?: string;
   judgements: JudgeScore[];
   judging: boolean;

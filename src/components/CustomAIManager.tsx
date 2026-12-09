@@ -5,6 +5,7 @@ import { IconBolt, IconCheck, IconEdit, IconPlus, IconTrash } from "@/components
 import { testCustomEndpoint } from "@/lib/clientLlm";
 import { uid } from "@/lib/debate";
 import { API_FORMATS, FORMAT_MAP } from "@/lib/providers";
+import { DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_PER_MINUTE } from "@/lib/rateLimitQueue";
 import type { ApiFormat, CustomEndpoint } from "@/lib/types";
 
 interface Props {
@@ -23,7 +24,19 @@ function emptyForm(): DraftForm {
     baseUrl: "",
     model: "",
     apiKey: "",
+    maxConcurrent: DEFAULT_MAX_CONCURRENT,
+    maxPerMinute: DEFAULT_MAX_PER_MINUTE,
   };
+}
+
+function formatLimitBadge(ep: CustomEndpoint): string {
+  const c = ep.maxConcurrent ?? DEFAULT_MAX_CONCURRENT;
+  const r = ep.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE;
+  if (c <= 0 && r <= 0) return "Antrian: Tanpa batas";
+  const parts: string[] = [];
+  if (c > 0) parts.push(`${c} aktif`);
+  if (r > 0) parts.push(`${r}/mnt`);
+  return `Antrian: ${parts.join(" · ")}`;
 }
 
 export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact = false }: Props) {
@@ -41,7 +54,11 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
   const openEdit = (ep: CustomEndpoint) => {
     setFormErr("");
     setTestMsg(null);
-    setEditing({ ...ep });
+    setEditing({
+      ...ep,
+      maxConcurrent: ep.maxConcurrent ?? DEFAULT_MAX_CONCURRENT,
+      maxPerMinute: ep.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE,
+    });
   };
 
   const onFormatChange = (fmt: Exclude<ApiFormat, "mock">) => {
@@ -53,6 +70,18 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
       ...editing,
       format: fmt,
       baseUrl: shouldSwapUrl ? nextDefault : editing.baseUrl,
+    });
+  };
+
+  // Auto-inherit per-key limits if user pastes an API key already configured on another Custom AI
+  const onApiKeyChange = (val: string) => {
+    if (!editing) return;
+    const match = val.trim() ? endpoints.find((e) => e.apiKey.trim() === val.trim()) : undefined;
+    setEditing({
+      ...editing,
+      apiKey: val,
+      maxConcurrent: match ? (match.maxConcurrent ?? DEFAULT_MAX_CONCURRENT) : editing.maxConcurrent,
+      maxPerMinute: match ? (match.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE) : editing.maxPerMinute,
     });
   };
 
@@ -70,6 +99,8 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
       setFormErr("Model ID wajib diisi sesuai AI yang kamu gunakan.");
       return null;
     }
+    const maxConcurrent = Math.max(0, Math.floor(Number(f.maxConcurrent ?? DEFAULT_MAX_CONCURRENT) || 0));
+    const maxPerMinute = Math.max(0, Math.floor(Number(f.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE) || 0));
     return {
       id: f.id || uid("ai_"),
       name: f.name.trim(),
@@ -77,6 +108,8 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
       baseUrl,
       model: f.model.trim(),
       apiKey: f.apiKey.trim(),
+      maxConcurrent,
+      maxPerMinute,
     };
   };
 
@@ -118,7 +151,8 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
           <h3 className="h3">Daftar AI Kustom ({endpoints.length})</h3>
           {!compact && (
             <p className="hint" style={{ margin: "4px 0 0" }}>
-              Tambahkan bebas AI apa pun yang kamu punya — tentukan sendiri nama, URL endpoint, model ID, dan API key.
+              Tambahkan bebas AI apa pun yang kamu punya — beberapa model yang memakai API key sama otomatis berbagi antrian
+              agar tidak melebihi batas request.
             </p>
           )}
         </div>
@@ -138,6 +172,7 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
                   <b>{ep.name}</b>
                   <span className="tag mono">{ep.model}</span>
                   <span className="tag">{FORMAT_MAP[ep.format]?.label.split(" ")[0] ?? ep.format}</span>
+                  <span className="tag tag--gold">{formatLimitBadge(ep)}</span>
                   {ep.apiKey ? <span className="tag tag--ok">API Key terisi</span> : <span className="tag">Tanpa Key</span>}
                 </div>
                 <div className="faint mono" style={{ fontSize: 12, marginTop: 4, overflowWrap: "anywhere" }}>
@@ -258,8 +293,44 @@ export default function CustomAIManager({ endpoints, onUpsert, onRemove, compact
               spellCheck={false}
               placeholder="Tempel API key milikmu di sini…"
               value={editing.apiKey}
-              onChange={(e) => setEditing({ ...editing, apiKey: e.target.value })}
+              onChange={(e) => onApiKeyChange(e.target.value)}
             />
+          </div>
+
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="ai-rpm">Batas Request / Menit per Key (0 = tanpa batas)</label>
+              <input
+                id="ai-rpm"
+                type="number"
+                min={0}
+                max={10000}
+                className="input mono"
+                style={{ fontSize: 13 }}
+                value={editing.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE}
+                onChange={(e) =>
+                  setEditing({ ...editing, maxPerMinute: Math.max(0, parseInt(e.target.value || "0", 10) || 0) })
+                }
+              />
+              <span className="hint">Default 12 req/menit (cocok untuk ZytroAPI). Sisanya otomatis masuk antrian.</span>
+            </div>
+
+            <div className="field">
+              <label htmlFor="ai-conc">Maks. Request Aktif Bersamaan per Key (0 = tanpa batas)</label>
+              <input
+                id="ai-conc"
+                type="number"
+                min={0}
+                max={500}
+                className="input mono"
+                style={{ fontSize: 13 }}
+                value={editing.maxConcurrent ?? DEFAULT_MAX_CONCURRENT}
+                onChange={(e) =>
+                  setEditing({ ...editing, maxConcurrent: Math.max(0, parseInt(e.target.value || "0", 10) || 0) })
+                }
+              />
+              <span className="hint">Default 2 request aktif bersamaan per API key.</span>
+            </div>
           </div>
 
           {formErr && <div className="turn__error" style={{ marginTop: 0 }}>{formErr}</div>}

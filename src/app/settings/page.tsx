@@ -12,11 +12,12 @@ export default function SettingsPage() {
         <div>
           <div className="eyebrow">Kelola AI Kustom</div>
           <h1 className="display" style={{ fontSize: "clamp(30px, 4vw, 44px)" }}>
-            Koneksi API AI milikmu
+            Koneksi API & Antrian Otomatis
           </h1>
           <p className="lede">
-            Tidak ada daftar merek AI yang dikunci. Daftarkan sendiri AI apa pun yang kamu punya beserta URL endpoint, kode
-            model, dan API key-nya untuk dipakai pada <b>Debat Otomatis</b>.
+            Tidak ada daftar merek AI yang dikunci. Daftarkan sendiri AI apa pun yang kamu punya — dilengkapi sistem{" "}
+            <b>antrian otomatis per API key</b> (default <b>12 req/menit</b> & <b>2 request aktif bersamaan</b>) agar semua
+            debater dan juri saling bergiliran tanpa menyebabkan error.
           </p>
         </div>
       </section>
@@ -28,27 +29,35 @@ export default function SettingsPage() {
 
         <aside className="card card__body prose">
           <h2 className="h3" style={{ marginBottom: 12 }}>
-            Panduan Format Endpoint
+            Cara Kerja Antrian Per API Key
           </h2>
           <p>
-            Pilih salah satu dari 3 protokol teknis sesuai dokumentasi API AI yang kamu miliki:
+            Jika kamu membeli <b>1 API key</b> (misalnya paket Unlimited dengan batas <code>12 request/menit</code> dan{" "}
+            <code>2 request aktif bersamaan</code>) lalu mendaftarkan beberapa model berbeda untuk Debater A, Debater B, dan 5
+            Juri menggunakan key yang sama:
           </p>
           <p>
-            <b>1. OpenAI-Compatible</b> — format paling umum yang dipakai mayoritas penyedia API cloud, gateway multi-model,
-            maupun server model lokal. Cukup isi Base URL (biasanya berakhiran <code>/v1</code>), ID model, dan API key.
+            <b>1. Digabung Otomatis per Key</b> — sistem mengenali semua AI yang memakai API key yang sama ke dalam satu antrian
+            bersama.
           </p>
           <p>
-            <b>2. Google Gemini REST</b> — untuk API key dari Google AI Studio (Base URL default sudah terisi otomatis, cukup
-            masukkan kode model dan key).
+            <b>2. Giliran Aktif & Kuota Menit</b> — maksimal hanya <code>2</code> koneksi streaming/penilaian yang berjalan
+            bersamaan, dan maksimal <code>12</code> request dalam jendela 1 menit. Sisanya otomatis mengantre dan dieksekusi
+            begitu slot terbuka.
           </p>
           <p>
-            <b>3. Anthropic Messages</b> — untuk endpoint berformat <code>/v1/messages</code> dengan autentikasi{" "}
-            <code>x-api-key</code>.
+            <b>3. Pemulihan Otomatis (Anti-429)</b> — bila server penyedia API sempat mengembalikan respons{" "}
+            <code>429 Too Many Requests</code>, request tidak langsung gagal melainkan otomatis menunggu jeda{" "}
+            <code>Retry-After</code> lalu masuk kembali ke antrian.
           </p>
+          <hr className="divider" />
+          <h2 className="h3" style={{ marginBottom: 10 }}>
+            Format Protokol
+          </h2>
           <p>
-            Gunakan tombol <b>Tes Koneksi</b> sebelum menyimpan untuk memastikan URL, ID model, dan API key sudah merespons
-            dengan benar. Bila tidak ingin memakai API sama sekali, gunakan <b>Debat Manual (Copy-Paste Prompt)</b> di halaman
-            awal.
+            Pilih <b>OpenAI-Compatible</b> untuk mayoritas layanan API multi-model (cukup masukkan Base URL berakhiran{" "}
+            <code>/v1</code>, kode model, dan API key), atau gunakan format native <b>Google Gemini REST</b> /{" "}
+            <b>Anthropic Messages</b>.
           </p>
         </aside>
       </div>

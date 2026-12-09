@@ -184,7 +184,8 @@ export default function TurnCard({
           </div>
         ) : thinking ? (
           <div className="next-up" style={{ padding: 0 }}>
-            <span className="spinner" /> Menyusun argumen…
+            <span className="spinner" />{" "}
+            {turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen…"}
           </div>
         ) : (
           <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{turn.content}</div>
@@ -212,12 +213,17 @@ export default function TurnCard({
               <span className="score-strip__judges">
                 {config.judges.map((j) => {
                   const r = turn.judgements.find((x) => x.judgeId === j.id);
-                  if (!r)
+                  if (!r) {
+                    const isActive = turn.activeJudgeIds?.includes(j.id);
                     return (
                       <span key={j.id} className="jpill jpill--pending">
-                        {j.name} <b>{turn.judging ? "…" : isManual ? "Nilai" : "–"}</b>
+                        {j.name}{" "}
+                        <b style={isActive ? { color: "var(--gold)" } : undefined}>
+                          {turn.judging ? (isActive ? "Menilai…" : "Antre") : isManual ? "Nilai" : "–"}
+                        </b>
                       </span>
                     );
+                  }
                   if (r.error)
                     return (
                       <span key={j.id} className="jpill jpill--error" title={r.error}>

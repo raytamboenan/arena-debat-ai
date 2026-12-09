@@ -14,7 +14,6 @@ export function useDebateRunner(initial: Debate) {
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
-  // Abort in-flight requests on real unmount (survives StrictMode's simulated remount).
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -38,7 +37,7 @@ export function useDebateRunner(initial: Debate) {
   );
 
   /* ------------------------------------------------------------------ */
-  /* Automated API Mode (Browser-direct + Cloudflare proxy fallback)     */
+  /* Automated API Mode (Queue-managed per API key)                      */
   /* ------------------------------------------------------------------ */
 
   const judgeTurn = useCallback(
@@ -56,6 +55,7 @@ export function useDebateRunner(initial: Debate) {
       patchTurn(turnId, (t) => ({
         ...t,
         judging: true,
+        activeJudgeIds: (t.activeJudgeIds ?? []).filter((id) => !ids.includes(id)),
         judgements: t.judgements.filter((j) => !ids.includes(j.judgeId)),
       }));
 
@@ -63,18 +63,32 @@ export function useDebateRunner(initial: Debate) {
         ids.map(async (judgeId) => {
           let result: JudgeScore;
           try {
-            result = await evaluateJudgeTurn(d.config, prior, turn, judgeId, endpoints, signal);
+            result = await evaluateJudgeTurn(d.config, prior, turn, judgeId, endpoints, signal, {
+              onQueued: () => {
+                patchTurn(turnId, (t) => ({
+                  ...t,
+                  activeJudgeIds: (t.activeJudgeIds ?? []).filter((id) => id !== judgeId),
+                }));
+              },
+              onActive: () => {
+                patchTurn(turnId, (t) => ({
+                  ...t,
+                  activeJudgeIds: [...new Set([...(t.activeJudgeIds ?? []), judgeId])],
+                }));
+              },
+            });
           } catch (e) {
             if (signal?.aborted) return;
             result = { judgeId, scores: {}, comment: "", average: NaN, error: (e as Error).message };
           }
           patchTurn(turnId, (t) => ({
             ...t,
+            activeJudgeIds: (t.activeJudgeIds ?? []).filter((id) => id !== judgeId),
             judgements: [...t.judgements.filter((x) => x.judgeId !== judgeId), result],
           }));
         }),
       );
-      patchTurn(turnId, (t) => ({ ...t, judging: false }), true);
+      patchTurn(turnId, (t) => ({ ...t, judging: false, activeJudgeIds: [] }), true);
     },
     [patchTurn],
   );
@@ -105,21 +119,33 @@ export function useDebateRunner(initial: Debate) {
         if (ac.signal.aborted) break;
         const step = schedule[i];
         const prior = ref.current.turns.filter((t) => t.status === "done");
-        const turn: Turn = { id: uid("t_"), ...step, content: "", status: "streaming", judgements: [], judging: false };
+        const turn: Turn = {
+          id: uid("t_"),
+          ...step,
+          content: "",
+          status: "streaming",
+          queued: false,
+          activeJudgeIds: [],
+          judgements: [],
+          judging: false,
+        };
         currentId = turn.id;
         update((d) => ({ ...d, turns: [...d.turns, turn] }));
 
-        const stream = await streamDebaterTurn(cfg, prior, step, endpoints, ac.signal);
+        const stream = await streamDebaterTurn(cfg, prior, step, endpoints, ac.signal, {
+          onQueued: () => patchTurn(turn.id, (t) => ({ ...t, queued: true })),
+          onActive: () => patchTurn(turn.id, (t) => ({ ...t, queued: false })),
+        });
         let text = "";
         for await (const chunk of stream) {
           if (ac.signal.aborted) break;
           text += chunk;
           const snapshot = text;
-          patchTurn(turn.id, (t) => ({ ...t, content: snapshot }));
+          patchTurn(turn.id, (t) => ({ ...t, queued: false, content: snapshot }));
         }
         if (ac.signal.aborted) throw new Error("Dihentikan.");
         if (!text.trim()) throw new Error("Model tidak mengembalikan teks.");
-        patchTurn(turn.id, (t) => ({ ...t, content: text.trim(), status: "done" }), true);
+        patchTurn(turn.id, (t) => ({ ...t, queued: false, content: text.trim(), status: "done" }), true);
         currentId = null;
         pending.push(judgeTurn(turn.id, undefined, ac.signal));
       }
@@ -129,7 +155,7 @@ export function useDebateRunner(initial: Debate) {
     } catch (e) {
       const aborted = ac.signal.aborted;
       const msg = aborted ? "Dihentikan." : (e as Error).message;
-      if (currentId) patchTurn(currentId, (t) => ({ ...t, status: "error", error: msg }));
+      if (currentId) patchTurn(currentId, (t) => ({ ...t, queued: false, status: "error", error: msg }));
       update((d) => ({ ...d, status: "stopped" }), true);
     } finally {
       runningRef.current = false;

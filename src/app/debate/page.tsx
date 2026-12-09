@@ -10,11 +10,13 @@ import { IconCheck, IconDownload, IconPlay, IconStop } from "@/components/icons"
 import { buildSchedule, phaseLabel } from "@/lib/debate";
 import { exportJSON, exportMarkdown } from "@/lib/export";
 import { getDebate } from "@/lib/storage";
+import { useQueueStatus } from "@/lib/rateLimitQueue";
 import { useDebateRunner } from "@/lib/useDebateRunner";
 import type { Debate } from "@/lib/types";
 
 function ArenaView({ initial }: { initial: Debate }) {
   const params = useSearchParams();
+  const queue = useQueueStatus();
   const {
     debate,
     running,
@@ -98,6 +100,12 @@ function ArenaView({ initial }: { initial: Debate }) {
               <span className="tag">
                 {config.judges.length} juri · {config.criteria.length} indikator
               </span>
+              {!isManual && (queue.queuedTotal > 0 || queue.waitingOnQuota) && (
+                <span className="tag tag--gold mono" id="queue-status-tag">
+                  Antrian API: {queue.activeTotal} aktif · {queue.queuedTotal} antre
+                  {queue.waitSeconds > 0 ? ` · kuota ±${queue.waitSeconds}d` : ""}
+                </span>
+              )}
             </div>
             <h1 className="arena-title">{config.topic}</h1>
           </div>
@@ -217,7 +225,9 @@ function ArenaView({ initial }: { initial: Debate }) {
           )}
           {!isManual && running && !next && judging && (
             <div className="next-up">
-              <span className="spinner" /> Juri sedang menyelesaikan penilaian…
+              <span className="spinner" /> Juri sedang menyelesaikan penilaian secara bergiliran
+              {queue.queuedTotal > 0 ? ` (${queue.activeTotal} aktif, ${queue.queuedTotal} dalam antrian)` : ""}
+              {queue.waitSeconds > 0 ? ` — menunggu kuota menit berikutnya (±${queue.waitSeconds} dtk)` : "…"}
             </div>
           )}
           {!isManual && paused && debate.turns.length === 0 && (

@@ -25,7 +25,16 @@ export function useEndpoints() {
   const upsert = useCallback((ep: CustomEndpoint) => {
     const current = getEndpoints();
     const idx = current.findIndex((x) => x.id === ep.id);
-    const next = idx >= 0 ? current.map((x, i) => (i === idx ? ep : x)) : [...current, ep];
+    const updated = idx >= 0 ? current.map((x, i) => (i === idx ? ep : x)) : [...current, ep];
+    // Keep per-key rate limits synchronized across all Custom AI entries sharing the same API key
+    const trimmedKey = ep.apiKey.trim();
+    const next = trimmedKey
+      ? updated.map((x) =>
+          x.apiKey.trim() === trimmedKey
+            ? { ...x, maxConcurrent: ep.maxConcurrent, maxPerMinute: ep.maxPerMinute }
+            : x,
+        )
+      : updated;
     saveEndpoints(next);
     setEndpoints(next);
   }, []);
