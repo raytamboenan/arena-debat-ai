@@ -88,6 +88,8 @@ export interface Turn extends ScheduleStep {
   status: "streaming" | "done" | "error";
   /** True while waiting in the per-key API rate-limit / concurrency queue before streaming begins. */
   queued?: boolean;
+  /** Live progress note while connecting, reasoning, or falling back to non-stream mode. */
+  statusNote?: string;
   /** Judge IDs currently actively executing (as opposed to waiting in the queue). */
   activeJudgeIds?: string[];
   error?: string;

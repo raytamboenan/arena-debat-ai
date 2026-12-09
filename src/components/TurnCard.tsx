@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { copyToClipboard } from "@/components/ManualWorkbench";
 import { IconCheck, IconChevron, IconCopy, IconEdit, IconRefresh } from "@/components/icons";
 import { fmt, parseJudgementText, phaseLabel, turnScore } from "@/lib/debate";
@@ -69,6 +69,16 @@ export default function TurnCard({
   const thinking = streaming && !turn.content;
   const doneJudges = turn.judgements.length;
   const showFoot = turn.status === "done" && config.judges.length > 0;
+
+  const [elapsedSec, setElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!thinking) return;
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - t0) / 1000));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [thinking]);
 
   const handleCopyJudgePrompt = async () => {
     if (!activeJudge) return;
@@ -185,7 +195,10 @@ export default function TurnCard({
         ) : thinking ? (
           <div className="next-up" style={{ padding: 0 }}>
             <span className="spinner" />{" "}
-            {turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen…"}
+            <span>
+              {turn.statusNote || (turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen…")}
+              {elapsedSec > 0 ? <span className="mono faint"> ({elapsedSec} dtk)</span> : null}
+            </span>
           </div>
         ) : (
           <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{turn.content}</div>

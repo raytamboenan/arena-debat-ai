@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { evaluateJudgeTurn, streamDebaterTurn } from "./clientLlm";
 import { buildSchedule, uid } from "./debate";
+import { toSnapshot } from "./providers";
 import { getEndpoints, saveDebate } from "./storage";
-import type { Debate, JudgeScore, Turn } from "./types";
+import type { Debate, Debater, JudgeScore, Turn } from "./types";
 
 export function useDebateRunner(initial: Debate) {
   const [debate, setDebate] = useState<Debate>(initial);
@@ -133,19 +134,20 @@ export function useDebateRunner(initial: Debate) {
         update((d) => ({ ...d, turns: [...d.turns, turn] }));
 
         const stream = await streamDebaterTurn(cfg, prior, step, endpoints, ac.signal, {
-          onQueued: () => patchTurn(turn.id, (t) => ({ ...t, queued: true })),
+          onQueued: () => patchTurn(turn.id, (t) => ({ ...t, queued: true, statusNote: "Menunggu giliran antrian API…" })),
           onActive: () => patchTurn(turn.id, (t) => ({ ...t, queued: false })),
+          onStatusNote: (note) => patchTurn(turn.id, (t) => ({ ...t, statusNote: note })),
         });
         let text = "";
         for await (const chunk of stream) {
           if (ac.signal.aborted) break;
           text += chunk;
           const snapshot = text;
-          patchTurn(turn.id, (t) => ({ ...t, queued: false, content: snapshot }));
+          patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: snapshot }));
         }
         if (ac.signal.aborted) throw new Error("Dihentikan.");
         if (!text.trim()) throw new Error("Model tidak mengembalikan teks.");
-        patchTurn(turn.id, (t) => ({ ...t, queued: false, content: text.trim(), status: "done" }), true);
+        patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: text.trim(), status: "done" }), true);
         currentId = null;
         pending.push(judgeTurn(turn.id, undefined, ac.signal));
       }
@@ -250,6 +252,26 @@ export function useDebateRunner(initial: Debate) {
     [update],
   );
 
+  const changeDebaterEndpoint = useCallback(
+    (side: 0 | 1, endpointId: string) => {
+      const endpoints = getEndpoints();
+      const ep = endpoints.find((e) => e.id === endpointId);
+      update((cur) => {
+        const nextDebaters = [...cur.config.debaters] as [Debater, Debater];
+        nextDebaters[side] = {
+          ...nextDebaters[side],
+          endpointId,
+          endpointSnapshot: toSnapshot(ep, endpointId),
+        };
+        return {
+          ...cur,
+          config: { ...cur.config, debaters: nextDebaters },
+        };
+      }, true);
+    },
+    [update],
+  );
+
   return {
     debate,
     running,
@@ -260,5 +282,6 @@ export function useDebateRunner(initial: Debate) {
     editManualTurn,
     setManualJudgement,
     setDebateStatus,
+    changeDebaterEndpoint,
   };
 }

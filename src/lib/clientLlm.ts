@@ -33,14 +33,31 @@ export interface ChatRequest {
   temperature?: number;
   json?: boolean;
   maxTokens?: number;
+  stream?: boolean;
   priority?: number;
+  timeoutMs?: number;
   signal?: AbortSignal;
   onQueued?: () => void;
   onActive?: () => void;
+  onStatusNote?: (note: string) => void;
   mock?: () => AsyncGenerator<string>;
 }
 
 const MAX_RATE_LIMIT_RETRIES = 4;
+const HEADERS_TIMEOUT_MS = 45_000;
+const CHUNK_TIMEOUT_MS = 35_000;
+const MEANINGFUL_DATA_TIMEOUT_MS = 40_000;
+const NON_STREAM_TIMEOUT_MS = 75_000;
+
+/** Endpoints where SSE streaming stalled once and non-streaming succeeded — skip SSE wait on future turns. */
+const nonStreamPreferred = new Set<string>();
+
+class StreamTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StreamTimeoutError";
+  }
+}
 
 function normalizeLimit(val: number | undefined, fallback: number): number {
   if (typeof val !== "number" || Number.isNaN(val) || val < 0) return fallback;
@@ -77,7 +94,6 @@ export function resolveClientEndpoint(
   const apiKey = found.apiKey?.trim() || "";
   const bucketKey = bucketKeyFor(apiKey, baseUrl, found.format);
 
-  // Combine limits across all endpoints sharing the same API key bucket (strictest positive limit wins)
   const peers = endpoints.filter((e) => {
     const bUrl = e.baseUrl?.trim() || FORMAT_MAP[e.format]?.defaultBaseUrl || "";
     return bucketKeyFor(e.apiKey?.trim() || "", bUrl, e.format) === bucketKey;
@@ -103,43 +119,135 @@ export function resolveClientEndpoint(
   };
 }
 
-/**
- * Fetches directly from the browser first; if blocked by CORS and an edge proxy
- * (`/api/proxy` on Cloudflare Pages) is available, automatically retries via the proxy.
- */
+/** Creates a combined AbortController that aborts on either caller signal or timeoutMs. */
+function withTimeoutSignal(parent: AbortSignal | undefined, timeoutMs: number) {
+  const ac = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ac.abort();
+  }, timeoutMs);
+
+  const onParentAbort = () => ac.abort();
+  if (parent) {
+    if (parent.aborted) ac.abort();
+    else parent.addEventListener("abort", onParentAbort, { once: true });
+  }
+
+  return {
+    signal: ac.signal,
+    didTimeout: () => timedOut && !parent?.aborted,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (parent) parent.removeEventListener("abort", onParentAbort);
+    },
+  };
+}
+
+/** Reads a single chunk from reader with a watchdog timeout so stalled SSE streams never hang forever. */
+async function readWithTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timeoutMs: number,
+  parentSignal?: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let onAbort: (() => void) | null = null;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new StreamTimeoutError(`Koneksi streaming tidak mengirim data selama ${Math.round(timeoutMs / 1000)} detik.`));
+        }, timeoutMs);
+        if (parentSignal) {
+          if (parentSignal.aborted) {
+            reject(new Error("Dihentikan."));
+            return;
+          }
+          onAbort = () => reject(new Error("Dihentikan."));
+          parentSignal.addEventListener("abort", onAbort, { once: true });
+        }
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (parentSignal && onAbort) parentSignal.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Reads a non-streaming response body as text with a strict deadline so hung sockets cannot stall. */
+async function readResponseTextWithTimeout(
+  res: Response,
+  timeoutMs: number,
+  parentSignal?: AbortSignal,
+): Promise<string> {
+  if (!res.body) return res.text();
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  const deadline = Date.now() + timeoutMs;
+  let out = "";
+  try {
+    while (true) {
+      const remaining = Math.max(1_000, deadline - Date.now());
+      const { done, value } = await readWithTimeout(reader, remaining, parentSignal);
+      if (done) break;
+      out += dec.decode(value, { stream: true });
+      if (Date.now() > deadline) {
+        throw new StreamTimeoutError(`Respons server melebihi batas waktu ${Math.round(timeoutMs / 1000)} detik.`);
+      }
+    }
+    out += dec.decode();
+    return out;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 async function smartFetch(
   url: string,
   headers: Record<string, string>,
   body: unknown,
   signal?: AbortSignal,
+  timeoutMs = HEADERS_TIMEOUT_MS,
 ): Promise<Response> {
   const payload = JSON.stringify(body);
+  const guard = withTimeoutSignal(signal, timeoutMs);
   try {
     return await fetch(url, {
       method: "POST",
       headers,
       body: payload,
-      signal,
+      signal: guard.signal,
     });
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (signal?.aborted) throw new Error("Dihentikan.");
+    if (guard.didTimeout()) {
+      throw new StreamTimeoutError(
+        `Server API tidak merespons dalam ${Math.round(timeoutMs / 1000)} detik (timeout).`,
+      );
+    }
     const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+    const proxyGuard = withTimeoutSignal(signal, timeoutMs);
     try {
       const proxied = await fetch(`${basePath}/api/proxy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, headers, body }),
-        signal,
+        signal: proxyGuard.signal,
       });
       if (proxied.status !== 404 && proxied.status !== 405) {
         return proxied;
       }
     } catch {
-      /* ignore proxy fallback error and throw descriptive CORS message below */
+      /* ignore proxy fallback error */
+    } finally {
+      proxyGuard.cleanup();
     }
     throw new Error(
       `Gagal menghubungi endpoint (${(err as Error).message}). Pastikan URL benar dan penyedia API mengizinkan akses browser (CORS), atau deploy lewat Cloudflare Pages agar proxy aktif.`,
     );
+  } finally {
+    guard.cleanup();
   }
 }
 
@@ -162,11 +270,6 @@ function isRateLimitErrorText(msg: string): boolean {
   return /429|rate[_\s-]?limit|too many|concurren|batas|antrian|quota|overload/i.test(msg);
 }
 
-/**
- * Acquires a per-key concurrency & RPM slot, performs the HTTP request, and if
- * the server still returns HTTP 429 / 503 / 529, releases the slot, sets a key
- * cooldown, and automatically re-queues up to MAX_RATE_LIMIT_RETRIES times.
- */
 async function fetchWithKeyQueue(
   req: ChatRequest,
   url: string,
@@ -174,6 +277,8 @@ async function fetchWithKeyQueue(
   body: unknown,
 ): Promise<{ res: Response; lease: SlotLease }> {
   const { endpoint } = req;
+  const timeoutMs = req.timeoutMs ?? (req.stream === false ? NON_STREAM_TIMEOUT_MS : HEADERS_TIMEOUT_MS);
+
   for (let attempt = 0; ; attempt++) {
     const lease = await acquireKeySlot({
       bucketKey: endpoint.bucketKey,
@@ -182,12 +287,15 @@ async function fetchWithKeyQueue(
       priority: req.priority ?? 0,
       signal: req.signal,
       onQueued: req.onQueued,
-      onActive: req.onActive,
+      onActive: () => {
+        req.onActive?.();
+        req.onStatusNote?.(`Menghubungi ${endpoint.name}…`);
+      },
     });
 
     let res: Response;
     try {
-      res = await smartFetch(url, headers, body, req.signal);
+      res = await smartFetch(url, headers, body, req.signal, timeoutMs);
     } catch (e) {
       lease.release();
       throw e;
@@ -197,10 +305,9 @@ async function fetchWithKeyQueue(
       return { res, lease };
     }
 
-    // Inspect error body before deciding whether to auto-requeue or surface error
     let detail = "";
     try {
-      const txt = await res.text();
+      const txt = await readResponseTextWithTimeout(res, 15_000, req.signal);
       try {
         const j = JSON.parse(txt);
         detail = j?.error?.message || j?.message || j?.error || txt;
@@ -219,6 +326,9 @@ async function fetchWithKeyQueue(
 
     if (rateLimited && attempt < MAX_RATE_LIMIT_RETRIES && !req.signal?.aborted) {
       const waitMs = parseRetryAfterMs(res, attempt);
+      req.onStatusNote?.(
+        `Server sibuk (${res.status}), mengantre ulang otomatis (±${Math.ceil(waitMs / 1000)} dtk)…`,
+      );
       noteRateLimitCooldown(endpoint.bucketKey, waitMs);
       lease.release();
       continue;
@@ -229,29 +339,160 @@ async function fetchWithKeyQueue(
   }
 }
 
-async function* sseData(res: Response): AsyncGenerator<string> {
-  const reader = res.body!.getReader();
+/**
+ * Yields SSE `data:` payloads with both a per-chunk timeout AND a meaningful-data
+ * deadline (so `: keep-alive` heartbeat comments cannot hang a stalled stream forever).
+ */
+async function* sseData(res: Response, signal?: AbortSignal): AsyncGenerator<string> {
+  if (!res.body) return;
+  const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let idx: number;
-    while ((idx = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, idx).trim();
-      buf = buf.slice(idx + 1);
-      if (line.startsWith("data:")) {
-        const data = line.slice(5).trim();
-        if (data) yield data;
+  let rawAll = "";
+  let yieldedSse = false;
+  let lastMeaningfulDataAt = Date.now();
+
+  try {
+    while (true) {
+      const sinceData = Date.now() - lastMeaningfulDataAt;
+      const budget = Math.min(CHUNK_TIMEOUT_MS, Math.max(2_000, MEANINGFUL_DATA_TIMEOUT_MS - sinceData));
+      const { done, value } = await readWithTimeout(reader, budget, signal);
+      if (done) break;
+      const chunkText = dec.decode(value, { stream: true });
+      buf += chunkText;
+      if (!yieldedSse && rawAll.length < 200_000) rawAll += chunkText;
+
+      let idx: number;
+      while ((idx = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line.startsWith("data:")) {
+          const data = line.slice(5).trim();
+          if (data) {
+            yieldedSse = true;
+            lastMeaningfulDataAt = Date.now();
+            yield data;
+          }
+        }
+      }
+
+      if (Date.now() - lastMeaningfulDataAt >= MEANINGFUL_DATA_TIMEOUT_MS) {
+        throw new StreamTimeoutError(
+          `Server tidak mengirim token selama ${Math.round(MEANINGFUL_DATA_TIMEOUT_MS / 1000)} detik (hanya sinyal keep-alive).`,
+        );
       }
     }
+    const last = buf.trim();
+    if (last.startsWith("data:")) {
+      const data = last.slice(5).trim();
+      if (data) {
+        yieldedSse = true;
+        yield data;
+      }
+    } else if (!yieldedSse) {
+      const candidate = (rawAll + buf).trim();
+      if (candidate.startsWith("{")) {
+        yield candidate;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
   }
-  const last = buf.trim();
-  if (last.startsWith("data:")) yield last.slice(5).trim();
 }
 
-const isReasoningModel = (model: string) => /^(o\d|gpt-5)/i.test(model);
+function flattenContentField(val: unknown): string {
+  if (typeof val === "string") return val;
+  if (Array.isArray(val)) {
+    return val
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object") {
+          const obj = part as Record<string, unknown>;
+          if (obj.type === "thinking" || obj.type === "reasoning") return "";
+          if (typeof obj.text === "string") return obj.text;
+          if (typeof obj.content === "string") return obj.content;
+        }
+        return "";
+      })
+      .join("");
+  }
+  return "";
+}
+
+/** Extracts visible answer text from OpenAI, Responses API, or Anthropic pass-through payloads. */
+function extractAnyText(j: Record<string, unknown>): string {
+  const choices = j.choices as Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(choices) && choices.length > 0) {
+    const c0 = choices[0];
+    const delta = c0.delta as Record<string, unknown> | undefined;
+    if (delta) {
+      const dText = flattenContentField(delta.content);
+      if (dText) return dText;
+    }
+    const msg = c0.message as Record<string, unknown> | undefined;
+    if (msg) {
+      const mText = flattenContentField(msg.content);
+      if (mText) return mText;
+    }
+    if (typeof c0.text === "string" && c0.text) return c0.text;
+  }
+
+  // Anthropic SSE pass-through on multi-model gateways
+  if (j.type === "content_block_delta") {
+    const d = j.delta as Record<string, unknown> | undefined;
+    if (d?.type === "text_delta" && typeof d.text === "string") return d.text;
+  }
+
+  // OpenAI Responses API pass-through
+  if (j.type === "response.output_text.delta" && typeof j.delta === "string") {
+    return j.delta;
+  }
+  if (typeof j.output_text === "string" && j.output_text) {
+    return j.output_text;
+  }
+
+  // Anthropic non-stream content array
+  if (Array.isArray(j.content)) {
+    const cText = flattenContentField(j.content);
+    if (cText) return cText;
+  }
+
+  return "";
+}
+
+/** Extracts reasoning/thinking tokens so the UI can show live thinking progress instead of looking frozen. */
+function extractReasoningText(j: Record<string, unknown>): string {
+  const choices = j.choices as Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(choices) && choices.length > 0) {
+    const delta = choices[0].delta as Record<string, unknown> | undefined;
+    if (delta) {
+      const r = delta.reasoning_content ?? delta.reasoning ?? delta.thinking;
+      if (typeof r === "string" && r) return r;
+    }
+  }
+  if (j.type === "content_block_delta") {
+    const d = j.delta as Record<string, unknown> | undefined;
+    if (d?.type === "thinking_delta" && typeof d.thinking === "string") return d.thinking;
+  }
+  if (j.type === "response.reasoning_summary_text.delta" && typeof j.delta === "string") {
+    return j.delta;
+  }
+  return "";
+}
+
+function isTerminalChunk(j: Record<string, unknown>): boolean {
+  if (j.type === "message_stop" || j.type === "response.completed") return true;
+  const choices = j.choices as Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(choices) && choices.length > 0) {
+    const fr = choices[0].finish_reason;
+    if (typeof fr === "string" && fr.length > 0 && fr !== "null") {
+      return true;
+    }
+  }
+  return false;
+}
+
+const isStrictOpenAIReasoningModel = (model: string) => /^(o1|o3|o4|gpt-5)/i.test(model);
 
 function buildOpenAIUrl(baseUrl: string) {
   const clean = baseUrl.replace(/\/+$/, "");
@@ -269,22 +510,30 @@ function buildAnthropicUrl(baseUrl: string) {
 async function openaiCompatible(req: ChatRequest): Promise<AsyncGenerator<string>> {
   const { endpoint } = req;
   const url = buildOpenAIUrl(endpoint.baseUrl);
+  const useStream = req.stream !== false;
   const body: Record<string, unknown> = {
     model: endpoint.model,
-    stream: true,
+    stream: useStream,
     messages: [
       { role: "system", content: req.system },
       { role: "user", content: req.prompt },
     ],
   };
-  if (typeof req.maxTokens === "number" && !isReasoningModel(endpoint.model)) {
+  if (typeof req.maxTokens === "number" && !isStrictOpenAIReasoningModel(endpoint.model)) {
     body.max_tokens = req.maxTokens;
   }
-  if (!isReasoningModel(endpoint.model) && typeof req.temperature === "number") {
+  if (!isStrictOpenAIReasoningModel(endpoint.model) && typeof req.temperature === "number") {
     body.temperature = req.temperature;
   }
+
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (endpoint.apiKey) headers.Authorization = `Bearer ${endpoint.apiKey}`;
+  if (endpoint.apiKey) {
+    headers.Authorization = `Bearer ${endpoint.apiKey}`;
+    // ZytroAPI recommends x-api-key alongside Bearer and allows `*` headers via CORS
+    if (/zytroapi\.my\.id/i.test(url)) {
+      headers["x-api-key"] = endpoint.apiKey;
+    }
+  }
   if (/openrouter\.ai/i.test(url)) {
     headers["HTTP-Referer"] = typeof window !== "undefined" ? window.location.origin : "https://github.com";
     headers["X-Title"] = "Arena Debat AI";
@@ -293,13 +542,18 @@ async function openaiCompatible(req: ChatRequest): Promise<AsyncGenerator<string
   const { res, lease } = await fetchWithKeyQueue(req, url, headers, body);
 
   const ct = res.headers.get("content-type") || "";
-  if (ct.includes("application/json") && !ct.includes("event-stream")) {
+  if (!useStream || (ct.includes("application/json") && !ct.includes("event-stream"))) {
     try {
-      const j = await res.json();
-      const content = j?.choices?.[0]?.message?.content ?? "";
+      const txt = await readResponseTextWithTimeout(res, NON_STREAM_TIMEOUT_MS, req.signal);
+      const j = JSON.parse(txt) as Record<string, unknown>;
+      if (j.error) {
+        const errObj = j.error as Record<string, unknown>;
+        throw new Error(`${endpoint.name}: ${errObj?.message ?? JSON.stringify(j.error)}`);
+      }
+      const content = extractAnyText(j);
       return (async function* () {
         try {
-          if (content) yield String(content);
+          if (content) yield content;
         } finally {
           lease.release();
         }
@@ -311,27 +565,51 @@ async function openaiCompatible(req: ChatRequest): Promise<AsyncGenerator<string
   }
 
   return (async function* () {
+    let reasoningChars = 0;
+    let yieldedText = false;
+    let lastProgressAt = Date.now();
     try {
-      for await (const data of sseData(res)) {
+      req.onStatusNote?.(`Menerima aliran respons dari ${endpoint.name}…`);
+      for await (const data of sseData(res, req.signal)) {
         if (data === "[DONE]") return;
-        let j;
+        let j: Record<string, unknown>;
         try {
-          j = JSON.parse(data);
+          j = JSON.parse(data) as Record<string, unknown>;
         } catch {
           continue;
         }
         if (j.error) {
-          const msg = j.error.message ?? JSON.stringify(j.error);
+          const errObj = j.error as Record<string, unknown>;
+          const msg = errObj?.message ?? JSON.stringify(j.error);
           if (isRateLimitErrorText(String(msg))) {
             noteRateLimitCooldown(endpoint.bucketKey, 8_000);
           }
           throw new Error(`${endpoint.name}: ${msg}`);
         }
-        const delta = j.choices?.[0]?.delta?.content ?? j.choices?.[0]?.message?.content;
-        if (delta) yield String(delta);
+
+        const thinkingDelta = extractReasoningText(j);
+        if (thinkingDelta && !yieldedText) {
+          lastProgressAt = Date.now();
+          reasoningChars += thinkingDelta.length;
+          req.onStatusNote?.(`${endpoint.name} sedang bernalar… (${reasoningChars} karakter penalaran)`);
+        }
+
+        const delta = extractAnyText(j);
+        if (delta) {
+          lastProgressAt = Date.now();
+          yieldedText = true;
+          yield delta;
+        }
+
+        if (!thinkingDelta && !delta && Date.now() - lastProgressAt > MEANINGFUL_DATA_TIMEOUT_MS) {
+          throw new StreamTimeoutError(`Aliran SSE dari ${endpoint.name} tidak berisi token selama 40 detik.`);
+        }
+
+        if (isTerminalChunk(j) && yieldedText) {
+          return;
+        }
       }
     } finally {
-      // Hold the concurrency slot until the entire SSE stream closes!
       lease.release();
     }
   })();
@@ -341,10 +619,11 @@ async function anthropic(req: ChatRequest): Promise<AsyncGenerator<string>> {
   const { endpoint } = req;
   if (!endpoint.apiKey) throw new Error(`API key pada "${endpoint.name}" belum diisi.`);
   const url = buildAnthropicUrl(endpoint.baseUrl);
+  const useStream = req.stream !== false;
   const body: Record<string, unknown> = {
     model: endpoint.model,
     max_tokens: req.maxTokens ?? 2048,
-    stream: true,
+    stream: useStream,
     system: req.system,
     messages: [{ role: "user", content: req.prompt }],
   };
@@ -357,17 +636,46 @@ async function anthropic(req: ChatRequest): Promise<AsyncGenerator<string>> {
   };
 
   const { res, lease } = await fetchWithKeyQueue(req, url, headers, body);
-  return (async function* () {
+
+  if (!useStream) {
     try {
-      for await (const data of sseData(res)) {
-        let j;
+      const txt = await readResponseTextWithTimeout(res, NON_STREAM_TIMEOUT_MS, req.signal);
+      const j = JSON.parse(txt) as Record<string, unknown>;
+      const content = extractAnyText(j);
+      return (async function* () {
         try {
-          j = JSON.parse(data);
+          if (content) yield content;
+        } finally {
+          lease.release();
+        }
+      })();
+    } catch (e) {
+      lease.release();
+      throw e;
+    }
+  }
+
+  return (async function* () {
+    let reasoningChars = 0;
+    try {
+      for await (const data of sseData(res, req.signal)) {
+        let j: Record<string, unknown>;
+        try {
+          j = JSON.parse(data) as Record<string, unknown>;
         } catch {
           continue;
         }
-        if (j.type === "error") throw new Error(`${endpoint.name}: ${j.error?.message ?? "error"}`);
-        if (j.type === "content_block_delta" && j.delta?.type === "text_delta") yield j.delta.text as string;
+        if (j.type === "error") {
+          const errObj = j.error as Record<string, unknown>;
+          throw new Error(`${endpoint.name}: ${errObj?.message ?? "error"}`);
+        }
+        const thinkingDelta = extractReasoningText(j);
+        if (thinkingDelta) {
+          reasoningChars += thinkingDelta.length;
+          req.onStatusNote?.(`${endpoint.name} sedang bernalar… (${reasoningChars} karakter penalaran)`);
+        }
+        const delta = extractAnyText(j);
+        if (delta) yield delta;
         if (j.type === "message_stop") return;
       }
     } finally {
@@ -385,7 +693,9 @@ async function gemini(req: ChatRequest): Promise<AsyncGenerator<string>> {
   if (typeof req.maxTokens === "number") generationConfig.maxOutputTokens = req.maxTokens;
   if (req.json) generationConfig.responseMimeType = "application/json";
 
-  const url = `${cleanBase}/models/${encodeURIComponent(endpoint.model)}:streamGenerateContent?alt=sse`;
+  const useStream = req.stream !== false;
+  const action = useStream ? "streamGenerateContent?alt=sse" : "generateContent";
+  const url = `${cleanBase}/models/${encodeURIComponent(endpoint.model)}:${action}`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "x-goog-api-key": endpoint.apiKey,
@@ -397,9 +707,32 @@ async function gemini(req: ChatRequest): Promise<AsyncGenerator<string>> {
   };
 
   const { res, lease } = await fetchWithKeyQueue(req, url, headers, body);
+
+  if (!useStream) {
+    try {
+      const txt = await readResponseTextWithTimeout(res, NON_STREAM_TIMEOUT_MS, req.signal);
+      const j = JSON.parse(txt);
+      const parts = j?.candidates?.[0]?.content?.parts ?? [];
+      const text = parts
+        .filter((p: { text?: string; thought?: boolean }) => p.text && !p.thought)
+        .map((p: { text: string }) => p.text)
+        .join("");
+      return (async function* () {
+        try {
+          if (text) yield text;
+        } finally {
+          lease.release();
+        }
+      })();
+    } catch (e) {
+      lease.release();
+      throw e;
+    }
+  }
+
   return (async function* () {
     try {
-      for await (const data of sseData(res)) {
+      for await (const data of sseData(res, req.signal)) {
         let j;
         try {
           j = JSON.parse(data);
@@ -408,7 +741,13 @@ async function gemini(req: ChatRequest): Promise<AsyncGenerator<string>> {
         }
         if (j.error) throw new Error(`${endpoint.name}: ${j.error.message}`);
         const parts = j.candidates?.[0]?.content?.parts ?? [];
-        for (const p of parts) if (p.text && !p.thought) yield p.text as string;
+        for (const p of parts) {
+          if (p.thought && p.text) {
+            req.onStatusNote?.(`${endpoint.name} sedang bernalar…`);
+          } else if (p.text) {
+            yield p.text as string;
+          }
+        }
       }
     } finally {
       lease.release();
@@ -443,38 +782,78 @@ export async function streamDebaterTurn(
   step: ScheduleStep,
   endpoints: CustomEndpoint[],
   signal?: AbortSignal,
-  lifecycle?: { onQueued?: () => void; onActive?: () => void },
+  lifecycle?: {
+    onQueued?: () => void;
+    onActive?: () => void;
+    onStatusNote?: (note: string) => void;
+  },
 ): Promise<AsyncGenerator<string>> {
   const debater = config.debaters[step.side];
   const endpoint = resolveClientEndpoint(debater.endpointId, endpoints);
   const { system, prompt } = debaterPrompt(config, prior, step);
+  const maxTokens = Math.max(4096, config.wordLimit * 10);
 
-  // Retry once via queue if an upstream gateway emitted a mid-stream rate-limit error before yielding tokens
-  for (let attempt = 0; ; attempt++) {
-    const gen = await streamClientChat({
-      endpoint,
-      system,
-      prompt,
-      temperature: debater.temperature,
-      priority: 1, // Debater turn takes priority over background judge evaluations
-      signal,
-      onQueued: lifecycle?.onQueued,
-      onActive: lifecycle?.onActive,
-      mock: mockDebaterStream(config, step, prior.length),
-    });
+  let useStream = !nonStreamPreferred.has(endpoint.id);
+  let fellBackToNonStream = false;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let gen: AsyncGenerator<string>;
+    try {
+      gen = await streamClientChat({
+        endpoint,
+        system,
+        prompt,
+        temperature: debater.temperature,
+        maxTokens,
+        stream: useStream,
+        priority: 1,
+        signal,
+        onQueued: lifecycle?.onQueued,
+        onActive: lifecycle?.onActive,
+        onStatusNote: lifecycle?.onStatusNote,
+        mock: mockDebaterStream(config, step, prior.length),
+      });
+    } catch (e) {
+      if (!signal?.aborted && useStream && e instanceof StreamTimeoutError) {
+        useStream = false;
+        fellBackToNonStream = true;
+        lifecycle?.onStatusNote?.("Streaming lambat, beralih otomatis ke mode respons langsung (non-stream)…");
+        continue;
+      }
+      throw e;
+    }
 
     if (endpoint.format === "mock") return gen;
 
-    // Peek first chunk so pre-token SSE rate-limit errors can also re-enter queue cleanly
     const iterator = gen[Symbol.asyncIterator]();
     let first: IteratorResult<string>;
     try {
       first = await iterator.next();
     } catch (e) {
-      if (!signal?.aborted && attempt < 2 && isRateLimitErrorText((e as Error).message)) {
+      await iterator.return?.(undefined).catch(() => {});
+      if (signal?.aborted) throw e;
+      if (attempt < 2 && isRateLimitErrorText((e as Error).message)) {
+        continue;
+      }
+      if (useStream && e instanceof StreamTimeoutError) {
+        useStream = false;
+        fellBackToNonStream = true;
+        lifecycle?.onStatusNote?.("Aliran SSE tidak merespons, beralih otomatis ke mode non-stream…");
         continue;
       }
       throw e;
+    }
+
+    if (first.done && useStream && !signal?.aborted) {
+      await iterator.return?.(undefined).catch(() => {});
+      useStream = false;
+      fellBackToNonStream = true;
+      lifecycle?.onStatusNote?.("Respons streaming kosong, mengambil ulang dengan mode non-stream…");
+      continue;
+    }
+
+    if (!first.done && fellBackToNonStream) {
+      nonStreamPreferred.add(endpoint.id);
     }
 
     return (async function* () {
@@ -486,10 +865,12 @@ export async function streamDebaterTurn(
           yield next.value;
         }
       } finally {
-        await iterator.return?.(undefined);
+        await iterator.return?.(undefined).catch(() => {});
       }
     })();
   }
+
+  throw new Error(`Model "${endpoint.name}" tidak mengembalikan teks setelah beberapa percobaan.`);
 }
 
 export async function evaluateJudgeTurn(
@@ -506,6 +887,8 @@ export async function evaluateJudgeTurn(
   const { system, prompt } = judgePrompt(config, prior, turn, judge);
 
   let lastErr = "";
+  // Use stream: false for judges — judge responses are short JSON objects, so non-streaming is faster,
+  // cleaner, and avoids SSE buffering/parsing quirks on multi-model proxy gateways!
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const endpoint = resolveClientEndpoint(judge.endpointId, endpoints);
@@ -521,8 +904,10 @@ export async function evaluateJudgeTurn(
                 : "\n\nIMPORTANT: reply with a single valid JSON object ONLY."),
         temperature: 0.2,
         json: true,
-        maxTokens: 1024,
+        maxTokens: 2048,
+        stream: false,
         priority: 0,
+        timeoutMs: NON_STREAM_TIMEOUT_MS,
         signal,
         onQueued: lifecycle?.onQueued,
         onActive: lifecycle?.onActive,
@@ -534,7 +919,6 @@ export async function evaluateJudgeTurn(
       if (signal?.aborted) throw e;
       lastErr = (e as Error).message;
       if (isRateLimitErrorText(lastErr)) {
-        // Queue cooldown was already applied; loop and re-acquire slot cleanly
         continue;
       }
       if (/API key|400|401|403|404|belum diisi|tidak ditemukan|CORS/i.test(lastErr)) break;
@@ -555,13 +939,22 @@ export async function testCustomEndpoint(
       system: "Reply concisely.",
       prompt: "Reply with the single word: OK",
       temperature: 0,
-      maxTokens: 32,
+      maxTokens: 64,
+      stream: false,
+      timeoutMs: 30_000,
       priority: 1,
       signal,
     });
+    const trimmed = reply.trim();
+    if (!trimmed) {
+      return {
+        ok: false,
+        error: "Server merespons HTTP 200 tetapi isi jawaban kosong. Periksa Model ID atau format protokol endpoint.",
+      };
+    }
     return {
       ok: true,
-      reply: reply.trim().slice(0, 80) || "OK",
+      reply: trimmed.slice(0, 80),
       latencyMs: Date.now() - t0,
     };
   } catch (e) {

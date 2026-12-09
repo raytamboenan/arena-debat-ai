@@ -9,14 +9,17 @@ import TurnCard from "@/components/TurnCard";
 import { IconCheck, IconDownload, IconPlay, IconStop } from "@/components/icons";
 import { buildSchedule, phaseLabel } from "@/lib/debate";
 import { exportJSON, exportMarkdown } from "@/lib/export";
+import { DEMO_ENDPOINT_ID } from "@/lib/providers";
 import { getDebate } from "@/lib/storage";
 import { useQueueStatus } from "@/lib/rateLimitQueue";
 import { useDebateRunner } from "@/lib/useDebateRunner";
+import { useEndpoints } from "@/lib/useKeyStatus";
 import type { Debate } from "@/lib/types";
 
 function ArenaView({ initial }: { initial: Debate }) {
   const params = useSearchParams();
   const queue = useQueueStatus();
+  const ai = useEndpoints();
   const {
     debate,
     running,
@@ -27,6 +30,7 @@ function ArenaView({ initial }: { initial: Debate }) {
     editManualTurn,
     setManualJudgement,
     setDebateStatus,
+    changeDebaterEndpoint,
   } = useDebateRunner(initial);
   const startedRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -164,6 +168,44 @@ function ArenaView({ initial }: { initial: Debate }) {
 
       <div className="arena">
         <section className="timeline" aria-label="Transkrip debat">
+          {!isManual && paused && ai.endpoints.length > 0 && (
+            <div className="card card__body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <div>
+                  <b style={{ fontSize: 14 }}>Ganti AI Debater (jika model tertentu lambat atau gangguan)</b>
+                  <p className="hint" style={{ margin: "2px 0 0" }}>
+                    Pilih model lain di bawah lalu klik <b>Lanjutkan</b> untuk meneruskan debat dari giliran terakhir.
+                  </p>
+                </div>
+                <button type="button" className="btn btn--primary" style={{ padding: "9px 18px" }} onClick={start}>
+                  <IconPlay size={14} /> Lanjutkan
+                </button>
+              </div>
+              <div className="grid-2">
+                {([0, 1] as const).map((sideIdx) => (
+                  <div key={sideIdx} className="field">
+                    <label htmlFor={`switch-debater-${sideIdx}`}>
+                      Pihak {sideIdx === 0 ? "A" : "B"}: {config.debaters[sideIdx].name}
+                    </label>
+                    <select
+                      id={`switch-debater-${sideIdx}`}
+                      className="select"
+                      value={config.debaters[sideIdx].endpointId ?? ""}
+                      onChange={(e) => changeDebaterEndpoint(sideIdx, e.target.value)}
+                    >
+                      {ai.endpoints.map((ep) => (
+                        <option key={ep.id} value={ep.id}>
+                          {ep.name} ({ep.model})
+                        </option>
+                      ))}
+                      <option value={DEMO_ENDPOINT_ID}>Simulasi Demo</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {debate.turns.map((t, idx) => (
             <TurnCard
               key={t.id}
