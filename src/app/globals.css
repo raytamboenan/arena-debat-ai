@@ -2016,3 +2016,47 @@ details.disclosure[open] > summary .chev {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------------------------------------------------------------- */
+/* 1-Minute Speaking Time Rule & Live Podium Timer                   */
+/* ---------------------------------------------------------------- */
+
+.time-rule-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 120% at 0% 0%, var(--gold-soft), transparent 70%),
+    hsl(30 8% 7.5%);
+  border: 1px solid hsl(42 60% 50% / 0.3);
+}
+
+.podium-timer {
+  height: 5px;
+  width: 100%;
+  border-radius: 99px;
+  background: hsl(30 8% 8% / 0.85);
+  overflow: hidden;
+  margin: 0 0 11px;
+}
+
+.podium-timer__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.35s linear, background-color 0.3s;
+}
+
+.podium-timer__fill--a {
+  background: linear-gradient(90deg, var(--a), var(--a-ink));
+}
+
+.podium-timer__fill--b {
+  background: linear-gradient(90deg, var(--b), var(--b-ink));
+}
+
+.podium-timer__fill--warn {
+  background: var(--danger);
+}

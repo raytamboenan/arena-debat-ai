@@ -3,7 +3,15 @@
 import { useEffect, useState } from "react";
 import { copyToClipboard } from "@/components/ManualWorkbench";
 import { IconCheck, IconChevron, IconCopy, IconEdit, IconRefresh } from "@/components/icons";
-import { fmt, parseJudgementText, phaseLabel, turnScore } from "@/lib/debate";
+import {
+  estimateSpeakingSeconds,
+  fmt,
+  formatClock,
+  parseJudgementText,
+  phaseLabel,
+  SPEAKING_SECONDS_PER_TURN,
+  turnScore,
+} from "@/lib/debate";
 import { fullManualJudgePrompt } from "@/lib/prompts";
 import { participantSubtitle } from "@/lib/providers";
 import type { DebateConfig, JudgeScore, Turn } from "@/lib/types";
@@ -67,8 +75,10 @@ export default function TurnCard({
   const score = turnScore(turn);
   const streaming = turn.status === "streaming";
   const thinking = streaming && !turn.content;
+  const speaking = streaming && Boolean(turn.content);
   const doneJudges = turn.judgements.length;
   const showFoot = turn.status === "done" && config.judges.length > 0;
+  const allotSec = config.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN;
 
   const [elapsedSec, setElapsedSec] = useState(0);
   useEffect(() => {
@@ -79,6 +89,20 @@ export default function TurnCard({
     }, 1000);
     return () => clearInterval(timer);
   }, [thinking]);
+
+  const [speakElapsedSec, setSpeakElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!speaking) return;
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      setSpeakElapsedSec(Math.floor((Date.now() - t0) / 1000));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [speaking]);
+
+  const remainingSec = Math.max(0, allotSec - speakElapsedSec);
+  const pctRemaining = Math.max(0, Math.min(100, ((allotSec - speakElapsedSec) / allotSec) * 100));
+  const estSpokenSec = turn.status === "done" ? estimateSpeakingSeconds(turn.content) : 0;
 
   const handleCopyJudgePrompt = async () => {
     if (!activeJudge) return;
@@ -153,6 +177,24 @@ export default function TurnCard({
           <span className="faint" style={{ fontSize: 12 }}>
             {participantSubtitle(config.mode, d)}
           </span>
+          {thinking && (
+            <span className="tag mono" style={{ marginLeft: "auto" }}>
+              ⏱ Jatah {formatClock(allotSec)}
+            </span>
+          )}
+          {speaking && (
+            <span
+              className={remainingSec <= 10 ? "tag tag--warn mono" : "tag tag--gold mono"}
+              style={{ marginLeft: "auto" }}
+            >
+              ⏱ {remainingSec > 0 ? `Waktu bicara ${formatClock(remainingSec)}` : "00:00 · Menuntaskan kalimat"}
+            </span>
+          )}
+          {turn.status === "done" && estSpokenSec > 0 && (
+            <span className="tag mono" title={`Estimasi durasi pidato lisan dari jatah ${formatClock(allotSec)}`}>
+              ⏱ ~{estSpokenSec} dtk
+            </span>
+          )}
           {isManual && onEditTurn && !editingText && (
             <button
               type="button"
@@ -167,6 +209,15 @@ export default function TurnCard({
             </button>
           )}
         </div>
+
+        {speaking && (
+          <div className="podium-timer" aria-hidden>
+            <span
+              className={`podium-timer__fill podium-timer__fill--${remainingSec <= 10 ? "warn" : side}`}
+              style={{ width: `${pctRemaining}%` }}
+            />
+          </div>
+        )}
 
         {editingText ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -196,12 +247,19 @@ export default function TurnCard({
           <div className="next-up" style={{ padding: 0 }}>
             <span className="spinner" />{" "}
             <span>
-              {turn.statusNote || (turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen…")}
+              {turn.statusNote || (turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen 1 menit…")}
               {elapsedSec > 0 ? <span className="mono faint"> ({elapsedSec} dtk)</span> : null}
             </span>
           </div>
         ) : (
-          <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{turn.content}</div>
+          <>
+            <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{turn.content}</div>
+            {speaking && turn.statusNote && (
+              <div className="hint" style={{ marginTop: 8 }}>
+                {turn.statusNote}
+              </div>
+            )}
+          </>
         )}
 
         {turn.status === "error" && <div className="turn__error">⚠ {turn.error}</div>}

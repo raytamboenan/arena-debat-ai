@@ -313,7 +313,6 @@ export async function generateTrendingTopicsWithAI(opts: {
     prompt,
     temperature: 0.7,
     json: true,
-    maxTokens: 2500,
     stream: false,
     priority: 1,
     signal: opts.signal,

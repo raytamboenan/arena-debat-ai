@@ -24,6 +24,8 @@ import {
   defaultCriteria,
   isDefaultCriteria,
   PRESETS,
+  SPEAKING_SECONDS_PER_TURN,
+  SPEAKING_WORDS_TARGET,
   uid,
 } from "@/lib/debate";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
@@ -31,7 +33,6 @@ import { getDraft, saveDebate, setDraft } from "@/lib/storage";
 import { useEndpoints } from "@/lib/useKeyStatus";
 import type { CustomEndpoint, DebateConfig, DebateMode, Debater, Lang } from "@/lib/types";
 
-const WORD_LIMITS = [80, 150, 250, 400];
 const MAX_JUDGES = 8;
 
 export default function SetupPage() {
@@ -64,24 +65,29 @@ export default function SetupPage() {
     setError("");
     const saved = getDraft(mode);
     if (saved) {
+      const upgraded: DebateConfig = {
+        ...saved,
+        mode,
+        speakingSeconds: SPEAKING_SECONDS_PER_TURN,
+        wordLimit: SPEAKING_WORDS_TARGET,
+      };
       // Ensure API draft binds to available custom endpoints if previously empty
       if (mode === "api" && ai.endpoints.length > 0) {
         const fallbackA = ai.endpoints[0].id;
         const fallbackB = (ai.endpoints[1] ?? ai.endpoints[0]).id;
         setCfg({
-          ...saved,
-          mode: "api",
+          ...upgraded,
           debaters: [
-            { ...saved.debaters[0], endpointId: saved.debaters[0].endpointId || fallbackA },
-            { ...saved.debaters[1], endpointId: saved.debaters[1].endpointId || fallbackB },
+            { ...upgraded.debaters[0], endpointId: upgraded.debaters[0].endpointId || fallbackA },
+            { ...upgraded.debaters[1], endpointId: upgraded.debaters[1].endpointId || fallbackB },
           ],
-          judges: saved.judges.map((j, idx) => ({
+          judges: upgraded.judges.map((j, idx) => ({
             ...j,
             endpointId: j.endpointId || ai.endpoints[idx % ai.endpoints.length].id,
           })),
         });
       } else {
-        setCfg({ ...saved, mode });
+        setCfg(upgraded);
       }
     } else {
       setCfg(defaultConfig(mode, "id", ai.endpoints));
@@ -752,19 +758,15 @@ export default function SetupPage() {
               </div>
             </div>
             <div className="field">
-              <span className="label">Panjang maksimum per giliran</span>
-              <div className="segmented" role="group" aria-label="Batas kata" style={{ alignSelf: "flex-start" }}>
-                {WORD_LIMITS.map((w) => (
-                  <button
-                    key={w}
-                    id={`words-${w}`}
-                    type="button"
-                    aria-pressed={cfg.wordLimit === w}
-                    onClick={() => set({ wordLimit: w })}
-                  >
-                    {w} kata
-                  </button>
-                ))}
+              <span className="label">Waktu bicara per peserta</span>
+              <div className="time-rule-box" id="speaking-time-rule">
+                <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+                  <b style={{ fontSize: 14.5 }}>1 Menit / giliran</b>
+                  <span className="tag tag--gold mono">⏱ 01:00 (60 dtk)</span>
+                </div>
+                <span className="hint" style={{ lineHeight: 1.45 }}>
+                  Setiap peserta mendapat waktu 1 menit untuk memberi jawaban, pembukaan, sanggahan, maupun penutup secara utuh tanpa terpotong.
+                </span>
               </div>
             </div>
 
@@ -774,6 +776,10 @@ export default function SetupPage() {
               <li>
                 <span>Sistem</span>
                 <span>{isManual ? "Manual (Copy-Paste)" : "Otomatis (Custom API)"}</span>
+              </li>
+              <li>
+                <span>Waktu bicara</span>
+                <span className="mono">1 menit / giliran</span>
               </li>
               <li>
                 <span>Alur</span>

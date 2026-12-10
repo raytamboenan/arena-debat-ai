@@ -342,8 +342,14 @@ async function fetchWithKeyQueue(
 /**
  * Yields SSE `data:` payloads with both a per-chunk timeout AND a meaningful-data
  * deadline (so `: keep-alive` heartbeat comments cannot hang a stalled stream forever).
+ * When `state.postFinish` becomes true, continues draining remaining chunks until `[DONE]`/EOF
+ * with a short 2.5s idle grace window instead of cutting the stream immediately.
  */
-async function* sseData(res: Response, signal?: AbortSignal): AsyncGenerator<string> {
+async function* sseData(
+  res: Response,
+  signal?: AbortSignal,
+  state?: { postFinish: boolean },
+): AsyncGenerator<string> {
   if (!res.body) return;
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -355,8 +361,19 @@ async function* sseData(res: Response, signal?: AbortSignal): AsyncGenerator<str
   try {
     while (true) {
       const sinceData = Date.now() - lastMeaningfulDataAt;
-      const budget = Math.min(CHUNK_TIMEOUT_MS, Math.max(2_000, MEANINGFUL_DATA_TIMEOUT_MS - sinceData));
-      const { done, value } = await readWithTimeout(reader, budget, signal);
+      const budget = state?.postFinish
+        ? 2_500
+        : Math.min(CHUNK_TIMEOUT_MS, Math.max(2_000, MEANINGFUL_DATA_TIMEOUT_MS - sinceData));
+      let readResult: ReadableStreamReadResult<Uint8Array>;
+      try {
+        readResult = await readWithTimeout(reader, budget, signal);
+      } catch (e) {
+        if (state?.postFinish && e instanceof StreamTimeoutError) {
+          break;
+        }
+        throw e;
+      }
+      const { done, value } = readResult;
       if (done) break;
       const chunkText = dec.decode(value, { stream: true });
       buf += chunkText;
@@ -376,20 +393,23 @@ async function* sseData(res: Response, signal?: AbortSignal): AsyncGenerator<str
         }
       }
 
-      if (Date.now() - lastMeaningfulDataAt >= MEANINGFUL_DATA_TIMEOUT_MS) {
+      if (!state?.postFinish && Date.now() - lastMeaningfulDataAt >= MEANINGFUL_DATA_TIMEOUT_MS) {
         throw new StreamTimeoutError(
           `Server tidak mengirim token selama ${Math.round(MEANINGFUL_DATA_TIMEOUT_MS / 1000)} detik (hanya sinyal keep-alive).`,
         );
       }
     }
-    const last = buf.trim();
-    if (last.startsWith("data:")) {
-      const data = last.slice(5).trim();
-      if (data) {
-        yieldedSse = true;
-        yield data;
+    for (const rawLine of buf.split("\n")) {
+      const last = rawLine.trim();
+      if (last.startsWith("data:")) {
+        const data = last.slice(5).trim();
+        if (data) {
+          yieldedSse = true;
+          yield data;
+        }
       }
-    } else if (!yieldedSse) {
+    }
+    if (!yieldedSse) {
       const candidate = (rawAll + buf).trim();
       if (candidate.startsWith("{")) {
         yield candidate;
@@ -492,7 +512,7 @@ function isTerminalChunk(j: Record<string, unknown>): boolean {
   return false;
 }
 
-const isStrictOpenAIReasoningModel = (model: string) => /^(o1|o3|o4|gpt-5)/i.test(model);
+const isStrictOpenAIReasoningModel = (model: string) => /(?:^|\/)(o1|o3|o4|gpt-5)/i.test(model);
 
 function buildOpenAIUrl(baseUrl: string) {
   const clean = baseUrl.replace(/\/+$/, "");
@@ -568,9 +588,10 @@ async function openaiCompatible(req: ChatRequest): Promise<AsyncGenerator<string
     let reasoningChars = 0;
     let yieldedText = false;
     let lastProgressAt = Date.now();
+    const streamState = { postFinish: false };
     try {
       req.onStatusNote?.(`Menerima aliran respons dari ${endpoint.name}…`);
-      for await (const data of sseData(res, req.signal)) {
+      for await (const data of sseData(res, req.signal, streamState)) {
         if (data === "[DONE]") return;
         let j: Record<string, unknown>;
         try {
@@ -606,7 +627,7 @@ async function openaiCompatible(req: ChatRequest): Promise<AsyncGenerator<string
         }
 
         if (isTerminalChunk(j) && yieldedText) {
-          return;
+          streamState.postFinish = true;
         }
       }
     } finally {
@@ -622,7 +643,7 @@ async function anthropic(req: ChatRequest): Promise<AsyncGenerator<string>> {
   const useStream = req.stream !== false;
   const body: Record<string, unknown> = {
     model: endpoint.model,
-    max_tokens: req.maxTokens ?? 2048,
+    max_tokens: req.maxTokens ?? 8192,
     stream: useStream,
     system: req.system,
     messages: [{ role: "user", content: req.prompt }],
@@ -776,6 +797,84 @@ export async function completeClientChat(req: ChatRequest): Promise<string> {
   return out;
 }
 
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function cleanDebaterSpeech(raw: string): string {
+  const withoutClosedThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  // If an unclosed <think> tag somehow leaked with no closing tag, keep text after it or original
+  const cleaned = withoutClosedThink.replace(/^<think>[\s\S]*$/i, "").trim();
+  return cleaned || withoutClosedThink || raw.trim();
+}
+
+/** Returns true if a debater's speech appears cut off mid-sentence (no terminal punctuation). */
+export function isSpeechCutOff(text: string): boolean {
+  const trimmed = cleanDebaterSpeech(text);
+  if (trimmed.length < 15) return false;
+  return !/[.!?…][)"”'’\]*]*\s*$/.test(trimmed);
+}
+
+/** Seamlessly finishes a cut-off sentence if an upstream proxy ever truncates a response mid-thought. */
+export async function finishCutOffSpeech(
+  config: DebateConfig,
+  step: ScheduleStep,
+  partialText: string,
+  endpoints: CustomEndpoint[],
+  signal?: AbortSignal,
+): Promise<string> {
+  const base = cleanDebaterSpeech(partialText);
+  if (!isSpeechCutOff(base) || signal?.aborted) return base;
+
+  try {
+    const debater = config.debaters[step.side];
+    const endpoint = resolveClientEndpoint(debater.endpointId, endpoints);
+    if (endpoint.format === "mock") return base;
+
+    const isId = config.language === "id";
+    const system = isId
+      ? `Kamu adalah "${debater.name}" yang sedang berbicara dalam debat formal tentang "${config.topic}". Kalimat terakhirmu terpotong secara teknis. Tugasmu HANYA melanjutkan tepat dari kata terakhir yang terpotong hingga kalimat tersebut selesai secara utuh (ditambah maksimal 1 kalimat penutup singkat). JANGAN mengulang teks yang sudah ada dan JANGAN memberi komentar meta.`
+      : `You are "${debater.name}" speaking in a formal debate on "${config.topic}". Your final sentence was cut off mid-stream. Continue ONLY from the exact cut-off point to finish that sentence cleanly (plus at most 1 brief closing sentence). Do NOT repeat existing text and do NOT add meta commentary.`;
+
+    const tailContext = base.slice(-500);
+    const prompt = isId
+      ? `Teks pidatomu sejauh ini (terpotong di akhir):\n"${tailContext}"\n\nTuliskan HANYA lanjutan langsung untuk menuntaskan kalimat terakhir tersebut sampai titik akhir:`
+      : `Your speech so far (cut off at the end):\n"${tailContext}"\n\nWrite ONLY the direct continuation to finish that last sentence to a proper period:`;
+
+    const rawTail = await completeClientChat({
+      endpoint,
+      system,
+      prompt,
+      temperature: 0.4,
+      stream: false,
+      priority: 1,
+      timeoutMs: 35_000,
+      signal,
+    });
+
+    let tail = cleanDebaterSpeech(rawTail)
+      .replace(/^["“”'….\s-]+/, "")
+      .trim();
+    if (!tail) return base;
+
+    // Remove accidental overlap if the model repeated the last few words of `base`
+    const baseLower = base.toLowerCase();
+    const tailWords = tail.split(/\s+/);
+    for (let k = Math.min(8, tailWords.length); k >= 2; k--) {
+      const prefix = tailWords.slice(0, k).join(" ");
+      if (baseLower.endsWith(prefix.toLowerCase())) {
+        tail = tailWords.slice(k).join(" ").trim();
+        break;
+      }
+    }
+    if (!tail) return base;
+
+    const needsSpace = !/\s$/.test(base) && !/^[,.;:!?)]/.test(tail);
+    const merged = `${base}${needsSpace ? " " : ""}${tail}`.trim();
+    return /[.!?…][)"”'’\]*]*\s*$/.test(merged) ? merged : `${merged}.`;
+  } catch {
+    return base;
+  }
+}
+
 export async function streamDebaterTurn(
   config: DebateConfig,
   prior: Turn[],
@@ -791,7 +890,6 @@ export async function streamDebaterTurn(
   const debater = config.debaters[step.side];
   const endpoint = resolveClientEndpoint(debater.endpointId, endpoints);
   const { system, prompt } = debaterPrompt(config, prior, step);
-  const maxTokens = Math.max(4096, config.wordLimit * 10);
 
   let useStream = !nonStreamPreferred.has(endpoint.id);
   let fellBackToNonStream = false;
@@ -804,7 +902,7 @@ export async function streamDebaterTurn(
         system,
         prompt,
         temperature: debater.temperature,
-        maxTokens,
+        // Intentionally omit maxTokens so reasoning/thinking models never exhaust token budget mid-sentence
         stream: useStream,
         priority: 1,
         signal,
@@ -857,12 +955,35 @@ export async function streamDebaterTurn(
     }
 
     return (async function* () {
+      const emitChunkSmoothly = async function* (chunk: string) {
+        if (chunk.length <= 180) {
+          yield chunk;
+          return;
+        }
+        // When non-stream fallback returns a full speech block at once, reveal smoothly like live speaking
+        const tokens = chunk.split(/(\s+)/);
+        let batch = "";
+        let wordCount = 0;
+        for (const tok of tokens) {
+          if (signal?.aborted) return;
+          batch += tok;
+          if (/\S/.test(tok)) wordCount++;
+          if (wordCount >= 10) {
+            yield batch;
+            batch = "";
+            wordCount = 0;
+            await sleepMs(110);
+          }
+        }
+        if (batch) yield batch;
+      };
+
       try {
-        if (!first.done) yield first.value;
+        if (!first.done) yield* emitChunkSmoothly(first.value);
         while (true) {
           const next = await iterator.next();
           if (next.done) break;
-          yield next.value;
+          yield* emitChunkSmoothly(next.value);
         }
       } finally {
         await iterator.return?.(undefined).catch(() => {});
@@ -904,7 +1025,6 @@ export async function evaluateJudgeTurn(
                 : "\n\nIMPORTANT: reply with a single valid JSON object ONLY."),
         temperature: 0.2,
         json: true,
-        maxTokens: 2048,
         stream: false,
         priority: 0,
         timeoutMs: NON_STREAM_TIMEOUT_MS,

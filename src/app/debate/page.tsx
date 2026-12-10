@@ -98,6 +98,7 @@ function ArenaView({ initial }: { initial: Debate }) {
             <div className="row" style={{ gap: 8 }}>
               {statusTag}
               <span className="tag">{config.language === "id" ? "Bahasa Indonesia" : "English"}</span>
+              <span className="tag mono">⏱ 01:00 / giliran</span>
               <span className="tag mono">
                 {doneCount}/{schedule.length} giliran
               </span>

@@ -196,6 +196,9 @@ export function applyPreset(cfg: DebateConfig, preset: Preset): DebateConfig {
   };
 }
 
+export const SPEAKING_SECONDS_PER_TURN = 60;
+export const SPEAKING_WORDS_TARGET = 155;
+
 export function defaultConfig(mode: DebateMode = "manual", lang: Lang = "id", endpoints: CustomEndpoint[] = []): DebateConfig {
   const p = PRESETS[0];
   const epA = endpoints[0]?.id ?? "";
@@ -222,7 +225,8 @@ export function defaultConfig(mode: DebateMode = "manual", lang: Lang = "id", en
       topic: "",
       language: lang,
       rounds: 2,
-      wordLimit: 150,
+      speakingSeconds: SPEAKING_SECONDS_PER_TURN,
+      wordLimit: SPEAKING_WORDS_TARGET,
       debaters: [a, b],
       judges: defaultJudges(mode, endpoints),
       criteria: defaultCriteria(lang),
@@ -252,6 +256,8 @@ export function createDebate(cfg: DebateConfig, endpoints: CustomEndpoint[] = []
     config: {
       ...cfg,
       topic: cfg.topic.trim(),
+      speakingSeconds: cfg.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN,
+      wordLimit: SPEAKING_WORDS_TARGET,
       criteria,
       debaters,
       judges,
@@ -390,4 +396,24 @@ export function sideStats(debate: Debate, side: 0 | 1): SideStats {
 
 export function fmt(n: number, digits = 1) {
   return Number.isFinite(n) ? n.toFixed(digits) : "–";
+}
+
+export function countWords(text: string): number {
+  const t = text.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+/** Estimates formal spoken duration in seconds (~150 words per 60 seconds). */
+export function estimateSpeakingSeconds(text: string): number {
+  const words = countWords(text);
+  if (words === 0) return 0;
+  return Math.max(1, Math.round((words / 150) * 60));
+}
+
+/** Formats seconds into MM:SS (e.g. 60 -> "01:00", 42 -> "00:42"). */
+export function formatClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }

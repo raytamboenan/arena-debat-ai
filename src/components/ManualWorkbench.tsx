@@ -1,8 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { IconCheck, IconChevron, IconCopy, IconPlay } from "@/components/icons";
-import { phaseLabel } from "@/lib/debate";
+import { useEffect, useState } from "react";
+import { IconCheck, IconChevron, IconCopy, IconPlay, IconRefresh, IconStop } from "@/components/icons";
+import {
+  countWords,
+  estimateSpeakingSeconds,
+  formatClock,
+  phaseLabel,
+  SPEAKING_SECONDS_PER_TURN,
+} from "@/lib/debate";
 import { fullManualDebaterPrompt } from "@/lib/prompts";
 import type { DebateConfig, ScheduleStep, Turn } from "@/lib/types";
 
@@ -41,15 +47,33 @@ interface Props {
 }
 
 export default function ManualWorkbench({ config, prior, step, stepIndex, totalSteps, onSubmitTurn }: Props) {
+  const allotSec = config.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN;
   const [reply, setReply] = useState("");
   const [copied, setCopied] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
   const [err, setErr] = useState("");
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerRemain, setTimerRemain] = useState(allotSec);
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = setInterval(() => {
+      setTimerRemain((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [timerRunning]);
 
   const debater = config.debaters[step.side];
   const side = step.side === 0 ? "a" : "b";
   const promptText = fullManualDebaterPrompt(config, prior, step);
-  const words = reply.trim() ? reply.trim().split(/\s+/).length : 0;
+  const words = countWords(reply);
+  const estSec = estimateSpeakingSeconds(reply);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(promptText);
@@ -67,6 +91,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
       return;
     }
     setErr("");
+    setTimerRunning(false);
     onSubmitTurn(reply);
     setReply("");
     setCopied(false);
@@ -92,12 +117,42 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
             </div>
           </div>
         </div>
-        <span className="tag tag--gold">Mode Manual (Copy-Paste)</span>
+        <div className="row" style={{ gap: 6 }}>
+          <span className={timerRemain <= 10 ? "tag tag--warn mono" : "tag tag--gold mono"}>
+            ⏱ {formatClock(timerRemain)}
+          </span>
+          <button
+            id="btn-manual-timer-toggle"
+            type="button"
+            className="btn btn--sm"
+            onClick={() => {
+              if (timerRemain === 0) setTimerRemain(allotSec);
+              setTimerRunning((r) => !r);
+            }}
+          >
+            {timerRunning ? <IconStop size={12} /> : <IconPlay size={12} />}
+            {timerRunning ? "Jeda" : timerRemain < allotSec && timerRemain > 0 ? "Lanjut" : "Timer 1 Menit"}
+          </button>
+          {timerRemain < allotSec && (
+            <button
+              id="btn-manual-timer-reset"
+              type="button"
+              className="btn btn--sm btn--ghost"
+              aria-label="Reset timer 1 menit"
+              onClick={() => {
+                setTimerRunning(false);
+                setTimerRemain(allotSec);
+              }}
+            >
+              <IconRefresh size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Step 1: Copy prompt */}
       <div className="field">
-        <span className="label">Langkah 1 — Salin prompt giliran ini ke chat AI pilihanmu</span>
+        <span className="label">Langkah 1 — Salin prompt giliran ini (format waktu bicara 1 menit)</span>
         <div className="row">
           <button id="btn-copy-debater-prompt" type="button" className="btn" onClick={handleCopy}>
             {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
@@ -118,17 +173,17 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
 
       {/* Step 2: Paste AI answer */}
       <div className="field">
-        <label htmlFor="manual-turn-input" style={{ display: "flex", justifyContent: "space-between" }}>
+        <label htmlFor="manual-turn-input" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
           <span>Langkah 2 — Tempel jawaban dari AI</span>
           <span className="mono faint">
-            {words} / {config.wordLimit} kata
+            Estimasi bicara: ~{estSec} dtk / {formatClock(allotSec)} ({words} kata)
           </span>
         </label>
         <textarea
           id="manual-turn-input"
           className="textarea"
           rows={5}
-          placeholder={`Tempel hasil argumen ${phaseLabel(step, config.language).toLowerCase()} dari ${debater.name} di sini…`}
+          placeholder={`Tempel hasil argumen ${phaseLabel(step, config.language).toLowerCase()} (jatah bicara 1 menit) dari ${debater.name} di sini…`}
           value={reply}
           onChange={(e) => setReply(e.target.value)}
         />

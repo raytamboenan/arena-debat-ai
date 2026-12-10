@@ -60,6 +60,9 @@ export interface DebateConfig {
   topic: string;
   language: Lang;
   rounds: number;
+  /** Speaking time allotment per turn in seconds (default: 60 = 1 minute). */
+  speakingSeconds?: number;
+  /** Legacy word limit field kept for backward compatibility with older saved debates. */
   wordLimit: number;
   debaters: [Debater, Debater];
   judges: Judge[];

@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { evaluateJudgeTurn, streamDebaterTurn } from "./clientLlm";
+import {
+  cleanDebaterSpeech,
+  evaluateJudgeTurn,
+  finishCutOffSpeech,
+  isSpeechCutOff,
+  streamDebaterTurn,
+} from "./clientLlm";
 import { buildSchedule, uid } from "./debate";
 import { toSnapshot } from "./providers";
 import { getEndpoints, saveDebate } from "./storage";
@@ -146,8 +152,18 @@ export function useDebateRunner(initial: Debate) {
           patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: snapshot }));
         }
         if (ac.signal.aborted) throw new Error("Dihentikan.");
-        if (!text.trim()) throw new Error("Model tidak mengembalikan teks.");
-        patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: text.trim(), status: "done" }), true);
+        let finalSpeech = cleanDebaterSpeech(text);
+        if (!finalSpeech) throw new Error("Model tidak mengembalikan teks.");
+        if (isSpeechCutOff(finalSpeech) && !ac.signal.aborted) {
+          patchTurn(turn.id, (t) => ({
+            ...t,
+            statusNote: "Menuntaskan kalimat terakhir agar utuh…",
+          }));
+          finalSpeech = await finishCutOffSpeech(cfg, step, finalSpeech, endpoints, ac.signal);
+          patchTurn(turn.id, (t) => ({ ...t, content: finalSpeech }));
+        }
+        if (ac.signal.aborted) throw new Error("Dihentikan.");
+        patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: finalSpeech, status: "done" }), true);
         currentId = null;
         pending.push(judgeTurn(turn.id, undefined, ac.signal));
       }

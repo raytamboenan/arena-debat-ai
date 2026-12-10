@@ -48,7 +48,10 @@ export function toMarkdown(debate: Debate) {
   const lines: string[] = [];
 
   lines.push(`# ${config.topic}`, "");
-  lines.push(`_${modeLabel} · ${new Date(debate.createdAt).toLocaleString(id ? "id-ID" : "en-US")}_`, "");
+  lines.push(
+    `_${modeLabel} · ${id ? "Waktu bicara 1 menit / giliran" : "1-minute speaking time / turn"} · ${new Date(debate.createdAt).toLocaleString(id ? "id-ID" : "en-US")}_`,
+    "",
+  );
   lines.push(`| | ${a.name} | ${b.name} |`, "|---|---|---|");
   lines.push(`| ${id ? "Posisi" : "Position"} | ${a.stance} | ${b.stance} |`);
   lines.push(`| AI | ${participantSubtitle(config.mode, a)} | ${participantSubtitle(config.mode, b)} |`);
