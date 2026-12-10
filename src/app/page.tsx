@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import CustomAIManager from "@/components/CustomAIManager";
 import ModelPicker from "@/components/ModelPicker";
+import TrendingTopicGenerator from "@/components/TrendingTopicGenerator";
 import {
   IconArrowLeft,
   IconBolt,
@@ -417,6 +418,39 @@ export default function SetupPage() {
                   </button>
                 ))}
               </div>
+
+              <TrendingTopicGenerator
+                lang={cfg.language}
+                endpoints={ai.endpoints}
+                onApplyFull={(item) =>
+                  setCfg((c) => ({
+                    ...c,
+                    topic: item.topic,
+                    debaters: [
+                      {
+                        ...c.debaters[0],
+                        name: item.sideA.name,
+                        stance: item.sideA.stance,
+                        persona: item.sideA.persona,
+                      },
+                      {
+                        ...c.debaters[1],
+                        name: item.sideB.name,
+                        stance: item.sideB.stance,
+                        persona: item.sideB.persona,
+                      },
+                    ],
+                  }))
+                }
+                onApplyTopicOnly={(topic) => set({ topic })}
+                onOpenAIManager={() => {
+                  if (isManual) {
+                    router.push("/settings");
+                  } else {
+                    setShowAIManager(true);
+                  }
+                }}
+              />
             </div>
           </section>
 
