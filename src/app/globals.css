@@ -592,6 +592,78 @@ textarea {
   gap: 22px;
 }
 
+.profile-fill {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.profile-fill__controls {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+
+.profile-fill__controls label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.profile-fill__controls .select {
+  min-width: 0;
+  font-size: 13px;
+  padding-block: 7px;
+  text-overflow: ellipsis;
+}
+
+.profile-fill__action {
+  border-color: hsl(42 88% 55% / 0.34);
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.profile-fill--empty,
+.profile-fill__status {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.profile-fill__status {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.profile-fill__status svg {
+  color: var(--ok);
+}
+
+.profile-fill__status span:not(.spinner) {
+  flex: 1 1 180px;
+}
+
+.profile-fill__error {
+  color: var(--a-ink);
+}
+
+.debater-card .textarea {
+  field-sizing: content;
+  max-height: 15rem;
+}
+
+@media (max-width: 680px) {
+  .profile-fill__controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .profile-fill__controls label {
+    grid-column: 1 / -1;
+  }
+}
+
 .presets {
   display: flex;
   flex-wrap: wrap;

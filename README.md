@@ -15,6 +15,14 @@ Proyek ini dikemas sebagai **Static Web App (`output: "export"`)** sehingga dapa
 3. **5 Indikator Penilaian Juri (0–100)**
    - *Logika & Penalaran*, *Bukti & Fakta*, *Ketajaman Sanggahan*, *Kejelasan & Fokus*, serta *Daya Persuasi & Etika*.
 
+## Mengisi posisi dan persona dari topik
+
+Di Debat Manual maupun Debat Otomatis, ketik atau pilih topik. Di **Posisi & persona A/B**, pilih AI kustom lalu klik **Isi dengan AI**. Jika belum ada koneksi, gunakan **Tambah AI**. Mode manual tetap bisa dipakai tanpa API.
+
+Arena hanya meminta profil saat tombol diklik. AI menerima topik dengan instruksi sesuai bahasa debat dan menyusun pendirian serta gaya bicara yang berbeda untuk kedua pihak. Untuk menentukan kubu, cantumkan pembagian A dan B dalam topik. Nama peserta, model debat, pengaturan juri dan rujukan tetap sama.
+
+**Batalkan** menghentikan penantian. Mengganti topik, bahasa atau AI pengisi juga membatalkan pengisian yang berjalan. **Urungkan** mengembalikan isian sebelum permintaan terakhir. Kolom yang kamu edit saat menunggu atau setelah jawaban muncul tetap dipertahankan.
+
 ## Jika jawaban API lama muncul
 
 **Tes Koneksi** meminta jawaban singkat selama maksimal 30 detik. Saat debat, Arena menunggu hingga 180 detik sejak permintaan peserta atau juri keluar dari antrean. Status **Terhubung** berarti server sudah merespons, meski isi jawaban masih diproses.

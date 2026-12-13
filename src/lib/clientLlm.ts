@@ -37,6 +37,8 @@ export interface ChatRequest {
   stream?: boolean;
   priority?: number;
   timeoutMs?: number;
+  /** An explicit one-shot action can leave retries to the user. */
+  retryOnBusy?: boolean;
   signal?: AbortSignal;
   onQueued?: () => void;
   onActive?: () => void;
@@ -350,12 +352,14 @@ async function fetchWithKeyQueue(
 
     if (rateLimited && attempt < MAX_RATE_LIMIT_RETRIES && !req.signal?.aborted) {
       const waitMs = parseRetryAfterMs(res, attempt);
-      req.onStatusNote?.(
-        `Server sibuk (${res.status}), mengantre ulang otomatis (±${Math.ceil(waitMs / 1000)} dtk)…`,
-      );
       noteRateLimitCooldown(endpoint.bucketKey, waitMs);
-      lease.release();
-      continue;
+      if (req.retryOnBusy !== false) {
+        req.onStatusNote?.(
+          `Server sibuk (${res.status}), mengantre ulang otomatis (±${Math.ceil(waitMs / 1000)} dtk)…`,
+        );
+        lease.release();
+        continue;
+      }
     }
 
     lease.release();

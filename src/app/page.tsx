@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import CustomAIManager from "@/components/CustomAIManager";
 import ModelPicker from "@/components/ModelPicker";
+import TopicProfilePanel from "@/components/TopicProfilePanel";
 import TrendingTopicGenerator from "@/components/TrendingTopicGenerator";
 import {
   IconArrowLeft,
@@ -37,6 +38,7 @@ import { turnFocus } from "@/lib/prompts";
 import { phaseWeights } from "@/lib/scoring";
 import { getDraft, saveDebate, setDraft } from "@/lib/storage";
 import { useEndpoints } from "@/lib/useKeyStatus";
+import { useTopicProfiles } from "@/lib/useTopicProfiles";
 import type { CustomEndpoint, DebateConfig, DebateMode, Debater, Lang } from "@/lib/types";
 
 const MAX_JUDGES = 8;
@@ -49,16 +51,19 @@ export default function SetupPage() {
   const [showAIManager, setShowAIManager] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
+  const profiles = useTopicProfiles(cfg, ai.endpoints, setCfg);
+  const resetProfiles = profiles.reset;
 
   // Listen to "Debat Baru" header click to return to the 2-choice screen
   useEffect(() => {
     const onReset = () => {
+      resetProfiles();
       setSelectedMode(null);
       setError("");
     };
     window.addEventListener("arena:reset-mode", onReset);
     return () => window.removeEventListener("arena:reset-mode", onReset);
-  }, []);
+  }, [resetProfiles]);
 
   // Persist draft per mode whenever cfg changes while inside a mode
   useEffect(() => {
@@ -105,6 +110,7 @@ export default function SetupPage() {
 
   // Auto-fill unassigned API slots when user creates a new custom AI
   const handleUpsertEndpoint = (ep: CustomEndpoint) => {
+    resetProfiles();
     ai.upsert(ep);
     setCfg((c) => {
       if (c.mode !== "api") return c;
@@ -120,6 +126,7 @@ export default function SetupPage() {
   };
 
   const handleRemoveEndpoint = (id: string) => {
+    resetProfiles();
     ai.remove(id);
     setCfg((c) => {
       if (c.mode !== "api") return c;
@@ -252,6 +259,7 @@ export default function SetupPage() {
 
   const switchLanguage = (lang: Lang) => {
     if (lang === cfg.language) return;
+    resetProfiles();
     const old = cfg.language;
     let next: DebateConfig = { ...cfg, language: lang };
     if (isDefaultCriteria(cfg.criteria, old)) next.criteria = defaultCriteria(lang);
@@ -274,10 +282,23 @@ export default function SetupPage() {
     });
   }
 
-  const resetAll = () => setCfg(defaultConfig(selectedMode, cfg.language, ai.endpoints));
+  const changeTopic = (topic: string) => {
+    resetProfiles();
+    set({ topic });
+  };
+
+  const openAIManager = () => {
+    if (isManual) router.push("/settings");
+    else setShowAIManager(true);
+  };
+
+  const resetAll = () => {
+    resetProfiles();
+    setCfg(defaultConfig(selectedMode, cfg.language, ai.endpoints));
+  };
 
   const start = () => {
-    if (starting) return;
+    if (starting || profiles.busy) return;
     setError("");
     const problems: string[] = [];
     if (!cfg.topic.trim()) problems.push("topik");
@@ -322,6 +343,7 @@ export default function SetupPage() {
           type="button"
           className="btn btn--sm btn--ghost"
           onClick={() => {
+            resetProfiles();
             setSelectedMode(null);
             setError("");
           }}
@@ -370,7 +392,7 @@ export default function SetupPage() {
                 id="btn-demo"
                 type="button"
                 className="btn"
-                onClick={() => setCfg((c) => applyDemoMode(c))}
+                onClick={() => { resetProfiles(); setCfg((c) => applyDemoMode(c)); }}
                 title="Gunakan simulasi tanpa memanggil API"
               >
                 <IconSpark size={14} /> Simulasi Demo
@@ -421,11 +443,18 @@ export default function SetupPage() {
             <div className="card__body">
               <textarea
                 id="topic"
+                aria-label="Topik debat"
                 className="textarea textarea--topic"
                 rows={2}
                 value={cfg.topic}
                 placeholder={cfg.language === "id" ? "Contoh: Apakah Tuhan ada?" : "e.g. Does God exist?"}
-                onChange={(e) => set({ topic: e.target.value })}
+                onChange={(e) => changeTopic(e.target.value)}
+              />
+              <TopicProfilePanel
+                assistant={profiles}
+                endpoints={ai.endpoints}
+                hasTopic={Boolean(cfg.topic.trim())}
+                onManage={openAIManager}
               />
               <div className="presets">
                 {PRESETS.map((p) => (
@@ -434,7 +463,7 @@ export default function SetupPage() {
                     id={`preset-${p.key}`}
                     type="button"
                     className="chip"
-                    onClick={() => setCfg(applyPreset(cfg, p))}
+                    onClick={() => { resetProfiles(); setCfg(applyPreset(cfg, p)); }}
                   >
                     {p.topic[cfg.language]}
                   </button>
@@ -444,7 +473,8 @@ export default function SetupPage() {
               <TrendingTopicGenerator
                 lang={cfg.language}
                 endpoints={ai.endpoints}
-                onApplyFull={(item) =>
+                onApplyFull={(item) => {
+                  resetProfiles();
                   setCfg((c) => ({
                     ...c,
                     topic: item.topic,
@@ -462,16 +492,10 @@ export default function SetupPage() {
                         persona: item.sideB.persona,
                       },
                     ],
-                  }))
-                }
-                onApplyTopicOnly={(topic) => set({ topic })}
-                onOpenAIManager={() => {
-                  if (isManual) {
-                    router.push("/settings");
-                  } else {
-                    setShowAIManager(true);
-                  }
+                  }));
                 }}
+                onApplyTopicOnly={changeTopic}
+                onOpenAIManager={openAIManager}
               />
 
               <div className="field" style={{ marginTop: 16 }}>
@@ -904,7 +928,7 @@ export default function SetupPage() {
                     id="warn-demo"
                     type="button"
                     className="btn btn--sm btn--ghost"
-                    onClick={() => setCfg((c) => applyDemoMode(c))}
+                    onClick={() => { resetProfiles(); setCfg((c) => applyDemoMode(c)); }}
                   >
                     Pakai Simulasi Demo
                   </button>
@@ -919,10 +943,10 @@ export default function SetupPage() {
               type="button"
               className="btn btn--primary"
               onClick={start}
-              disabled={starting || (!isManual && ai.loaded && missingAssignments.length > 0)}
+              disabled={starting || profiles.busy || (!isManual && ai.loaded && missingAssignments.length > 0)}
             >
               {starting ? <span className="spinner" /> : <IconPlay />}
-              {starting ? "Membuka arena…" : isManual ? "Buka Arena Debat Manual" : "Mulai Debat Otomatis"}
+              {starting ? "Membuka arena…" : profiles.busy ? "Menunggu profil peserta…" : isManual ? "Buka Arena Debat Manual" : "Mulai Debat Otomatis"}
             </button>
           </section>
         </aside>
