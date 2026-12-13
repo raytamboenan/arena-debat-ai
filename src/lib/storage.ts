@@ -1,5 +1,6 @@
 "use client";
 
+import { restoreDebate } from "./revisions";
 import type { CustomEndpoint, Debate, DebateConfig, DebateMode } from "./types";
 
 const DEBATES_KEY = "arena:debates";
@@ -52,11 +53,12 @@ function write(key: string, value: unknown) {
 /* ------------------------------------------------------------------ */
 
 export function listDebates(): Debate[] {
-  return read<Debate[]>(DEBATES_KEY, []).sort((a, b) => b.createdAt - a.createdAt);
+  return read<Debate[]>(DEBATES_KEY, []).map(restoreDebate).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function getDebate(id: string): Debate | undefined {
-  return read<Debate[]>(DEBATES_KEY, []).find((d) => d.id === id);
+  const saved = read<Debate[]>(DEBATES_KEY, []).find((d) => d.id === id);
+  return saved && restoreDebate(saved);
 }
 
 export function saveDebate(debate: Debate) {
@@ -79,10 +81,13 @@ export function importDebates(items: Debate[]) {
   const all = read<Debate[]>(DEBATES_KEY, []);
   let added = 0;
   for (const d of items) {
-    if (!d?.id || !d?.config || !Array.isArray(d?.turns)) continue;
+    if (!d?.id || !Array.isArray(d.turns) || !Array.isArray(d.config?.judges) ||
+        !Array.isArray(d.config.criteria) || !Number.isSafeInteger(d.config.rounds) ||
+        d.config.rounds < 0 || d.config.rounds > 6 || d.turns.some((t) => typeof t?.content !== "string")) continue;
+    const restored = restoreDebate(d);
     const i = all.findIndex((x) => x.id === d.id);
-    if (i >= 0) all[i] = d;
-    else all.push(d);
+    if (i >= 0) all[i] = restored;
+    else all.push(restored);
     added++;
   }
   write(DEBATES_KEY, all);

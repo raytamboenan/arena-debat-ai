@@ -1,4 +1,5 @@
-import { fmt, phaseLabel, sideStats, turnScore } from "./debate";
+import { phaseLabel } from "./debate";
+import { fmt, scoringProgress, sideStats, turnScore } from "./scoring";
 import { participantSubtitle } from "./providers";
 import type { Debate } from "./types";
 
@@ -36,6 +37,8 @@ export function toMarkdown(debate: Debate) {
   const [a, b] = config.debaters;
   const sa = sideStats(debate, 0);
   const sb = sideStats(debate, 1);
+  const progress = scoringProgress(debate);
+  const scoreLabel = progress.complete ? (id ? "Skor akhir" : "Final score") : (id ? "Skor sementara" : "Provisional score");
   const judgeName = (jid: string) => config.judges.find((j) => j.id === jid)?.name ?? jid;
   const modeLabel =
     config.mode === "manual"
@@ -55,7 +58,11 @@ export function toMarkdown(debate: Debate) {
   lines.push(`| | ${a.name} | ${b.name} |`, "|---|---|---|");
   lines.push(`| ${id ? "Posisi" : "Position"} | ${a.stance} | ${b.stance} |`);
   lines.push(`| AI | ${participantSubtitle(config.mode, a)} | ${participantSubtitle(config.mode, b)} |`);
-  lines.push(`| **${id ? "Skor akhir" : "Final score"}** | **${fmt(sa.total)}** | **${fmt(sb.total)}** |`, "");
+  lines.push(`| **${scoreLabel}** | **${fmt(sa.total)}** | **${fmt(sb.total)}** |`, "");
+
+  if (!progress.complete) {
+    lines.push(`_${progress.received}/${progress.expected} ${id ? "penilaian lengkap" : "ratings complete"}_`, "");
+  }
 
   lines.push(`## ${id ? "Skor per juri" : "Scores by judge"}`, "");
   lines.push(`| ${id ? "Juri" : "Judge"} | AI | ${a.name} | ${b.name} |`, "|---|---|---|---|");
@@ -74,7 +81,7 @@ export function toMarkdown(debate: Debate) {
   lines.push(`## ${id ? "Transkrip" : "Transcript"}`, "");
   for (const t of debate.turns) {
     if (t.status !== "done") continue;
-    lines.push(`### ${phaseLabel(t, config.language)} — ${config.debaters[t.side].name} (${fmt(turnScore(t))})`, "");
+    lines.push(`### ${phaseLabel(t, config.language)} — ${config.debaters[t.side].name} (${fmt(turnScore(t, config))})`, "");
     lines.push(t.content.trim(), "");
     for (const j of t.judgements) {
       if (j.error) lines.push(`> **${judgeName(j.judgeId)}**: ⚠️ ${j.error}`);

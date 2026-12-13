@@ -1,6 +1,6 @@
 "use client";
 
-import { parseJudgementText } from "./debate";
+import { parseJudgementText } from "./scoring";
 import { mockDebaterStream, mockJudgeStream } from "./mockClient";
 import { debaterPrompt, judgePrompt } from "./prompts";
 import { DEMO_ENDPOINT_ID, FORMAT_MAP } from "./providers";
@@ -1033,7 +1033,7 @@ export async function evaluateJudgeTurn(
         onActive: lifecycle?.onActive,
         mock: mockJudgeStream(config, turn.content),
       });
-      const parsed = parseJudgementText(raw, config);
+      const parsed = parseJudgementText(raw, config, turn.phase);
       return { judgeId, ...parsed };
     } catch (e) {
       if (signal?.aborted) throw e;

@@ -281,66 +281,7 @@ export function applyDemoMode(cfg: DebateConfig): DebateConfig {
 }
 
 /* ------------------------------------------------------------------ */
-/* Judge output parser (shared by API route & Manual paste parser)     */
-/* ------------------------------------------------------------------ */
-
-export function parseJudgementText(raw: string, config: DebateConfig) {
-  const cleaned = raw.trim().replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
-  const scores: Record<string, number> = {};
-  let comment = "";
-
-  // 1. Try JSON extraction first
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    try {
-      const j = JSON.parse(cleaned.slice(start, end + 1));
-      const src = j.scores && typeof j.scores === "object" ? j.scores : j;
-      const lowerMap: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(src)) lowerMap[k.toLowerCase().trim()] = v;
-      for (const c of config.criteria) {
-        const v = src[c.id] ?? src[c.name] ?? lowerMap[c.id.toLowerCase()] ?? lowerMap[c.name.toLowerCase()];
-        const n = typeof v === "number" ? v : parseFloat(String(v));
-        if (Number.isFinite(n)) scores[c.id] = Math.max(0, Math.min(100, Math.round(n)));
-      }
-      comment = String(j.comment ?? j.komentar ?? j.reason ?? j.alasan ?? j.feedback ?? "").trim();
-    } catch {
-      /* fall through to line parser */
-    }
-  }
-
-  // 2. Fallback: parse "Criterion Name: 85" or "logic: 85" from plain text
-  if (Object.keys(scores).length === 0) {
-    for (const c of config.criteria) {
-      const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const re = new RegExp(`(?:${esc(c.name)}|${esc(c.id)})\\s*[:=\\-–]\\s*(\\d{1,3})`, "i");
-      const m = cleaned.match(re);
-      if (m) {
-        const n = parseInt(m[1], 10);
-        if (Number.isFinite(n)) scores[c.id] = Math.max(0, Math.min(100, n));
-      }
-    }
-    const cm = cleaned.match(/(?:comment|komentar|alasan|catatan)\s*[:=\-–]\s*(.+)/i);
-    if (cm) comment = cm[1].trim();
-  }
-
-  const vals = Object.values(scores);
-  if (!vals.length) {
-    throw new Error(
-      config.language === "id"
-        ? "Skor juri tidak terbaca. Pastikan jawaban AI memuat JSON atau angka 0–100 untuk tiap indikator."
-        : "Could not read judge scores. Make sure the reply contains JSON or 0–100 scores per indicator.",
-    );
-  }
-  return {
-    scores,
-    comment: comment.slice(0, 600),
-    average: vals.reduce((a, b) => a + b, 0) / vals.length,
-  };
-}
-
-/* ------------------------------------------------------------------ */
-/* Schedule & scoring                                                  */
+/* Schedule                                                            */
 /* ------------------------------------------------------------------ */
 
 export function buildSchedule(cfg: DebateConfig): ScheduleStep[] {
@@ -359,43 +300,6 @@ export function phaseLabel(step: ScheduleStep, lang: Lang) {
   if (step.phase === "opening") return lang === "id" ? "Pembukaan" : "Opening";
   if (step.phase === "closing") return lang === "id" ? "Penutup" : "Closing";
   return lang === "id" ? `Sanggahan ${step.round}` : `Rebuttal ${step.round}`;
-}
-
-const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
-
-export function turnScore(turn: Debate["turns"][number]) {
-  return mean(turn.judgements.filter((j) => !j.error).map((j) => j.average));
-}
-
-export interface SideStats {
-  total: number;
-  perJudge: Record<string, number>;
-  perCriterion: Record<string, number>;
-  scoredTurns: number;
-}
-
-export function sideStats(debate: Debate, side: 0 | 1): SideStats {
-  const turns = debate.turns.filter((t) => t.side === side && t.status === "done");
-  const scored = turns.filter((t) => t.judgements.some((j) => !j.error));
-  const perJudge: Record<string, number> = {};
-  for (const j of debate.config.judges) {
-    perJudge[j.id] = mean(
-      scored.flatMap((t) => t.judgements.filter((x) => x.judgeId === j.id && !x.error).map((x) => x.average)),
-    );
-  }
-  const perCriterion: Record<string, number> = {};
-  for (const c of debate.config.criteria) {
-    perCriterion[c.id] = mean(
-      scored.flatMap((t) =>
-        t.judgements.filter((x) => !x.error && typeof x.scores[c.id] === "number").map((x) => x.scores[c.id]),
-      ),
-    );
-  }
-  return { total: mean(scored.map(turnScore)), perJudge, perCriterion, scoredTurns: scored.length };
-}
-
-export function fmt(n: number, digits = 1) {
-  return Number.isFinite(n) ? n.toFixed(digits) : "–";
 }
 
 export function countWords(text: string): number {

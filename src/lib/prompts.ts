@@ -1,4 +1,5 @@
 import { phaseLabel } from "./debate";
+import { phaseWeights } from "./scoring";
 import type { DebateConfig, Judge, ScheduleStep, Turn } from "./types";
 
 function transcript(cfg: DebateConfig, turns: Pick<Turn, "side" | "phase" | "round" | "content">[]) {
@@ -66,7 +67,14 @@ Rules:
 export function judgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judge: Pick<Judge, "name">) {
   const id = cfg.language === "id";
   const speaker = cfg.debaters[turn.side];
-  const criteria = cfg.criteria.map((c) => `- "${c.id}": ${c.name} — ${c.description}`).join("\n");
+  const weights = phaseWeights(cfg.criteria, turn.phase);
+  const rubric = id
+    ? "Isi semua indikator dengan nilai mentah. Aplikasi menghitung bobotnya. Indikator 0% tidak memengaruhi hasil."
+    : "Return every raw score. The app applies the weights. Indicators with 0% do not affect the result.";
+  const criteria = cfg.criteria.map((c) => {
+    const weight = weights ? ` (${weights[c.id]}%)` : "";
+    return `- "${c.id}": ${c.name}${weight} — ${c.description}`;
+  }).join("\n");
   const example = `{"scores": {${cfg.criteria.map((c) => `"${c.id}": 75`).join(", ")}}, "comment": "..."}`;
 
   const system = id
@@ -91,6 +99,7 @@ Pihak B — ${cfg.debaters[1].name}: ${cfg.debaters[1].stance}
 
 ${cfg.criteria.length} Indikator Penilaian (0–100):
 ${criteria}
+${rubric}
 
 Konteks (giliran sebelumnya):
 ${transcript(cfg, prior)}
@@ -107,6 +116,7 @@ Side B — ${cfg.debaters[1].name}: ${cfg.debaters[1].stance}
 
 ${cfg.criteria.length} Scoring Indicators (0–100):
 ${criteria}
+${rubric}
 
 Context (previous turns):
 ${transcript(cfg, prior)}

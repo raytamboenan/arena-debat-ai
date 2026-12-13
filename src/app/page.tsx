@@ -29,6 +29,7 @@ import {
   uid,
 } from "@/lib/debate";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
+import { phaseWeights } from "@/lib/scoring";
 import { getDraft, saveDebate, setDraft } from "@/lib/storage";
 import { useEndpoints } from "@/lib/useKeyStatus";
 import type { CustomEndpoint, DebateConfig, DebateMode, Debater, Lang } from "@/lib/types";
@@ -295,6 +296,9 @@ export default function SetupPage() {
     router.push(isManual ? `/debate?id=${debate.id}` : `/debate?id=${debate.id}&autostart=1`);
   };
 
+  const opening = phaseWeights(cfg.criteria, "opening");
+  const rebuttal = phaseWeights(cfg.criteria, "rebuttal");
+  const closing = phaseWeights(cfg.criteria, "closing");
   const totalTurns = buildSchedule(cfg).length;
   const totalCalls = totalTurns * (1 + cfg.judges.length);
 
@@ -566,7 +570,7 @@ export default function SetupPage() {
                 <p className="hint" style={{ margin: "4px 0 0" }}>
                   {isManual
                     ? "Tambahkan nama juri sesuai AI yang ingin kamu pakai menilai (bebas 1 sampai 8 juri)."
-                    : "Pilih koneksi AI kustom untuk masing-masing juri. Tiap juri menilai 5 indikator secara independen."}
+                    : "Pilih koneksi AI kustom untuk masing-masing juri. Tiap juri menilai semua indikator secara independen."}
                 </p>
               </div>
               <button
@@ -672,6 +676,24 @@ export default function SetupPage() {
               <IconChevron className="chev" size={18} />
             </summary>
             <div className="card__body" style={{ paddingTop: 0 }}>
+              {opening && rebuttal && closing ? (
+                <div className="rubric-table">
+                  <table className="sb-table" aria-label="Bobot indikator per babak">
+                    <thead>
+                      <tr><th>Indikator</th><th>Pembukaan</th><th>Sanggahan</th><th>Penutup</th></tr>
+                    </thead>
+                    <tbody>
+                      {cfg.criteria.map(({ id, name }) => (
+                        <tr key={id}>
+                          <td>{name}</td><td>{opening[id]}%</td><td>{rebuttal[id]}%</td><td>{closing[id]}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="score-info">Semua indikator kustom memiliki bobot yang sama di setiap babak.</p>
+              )}
               <div className="criteria-list">
                 {cfg.criteria.map((c, idx) => (
                   <div key={c.id || idx} className="criteria-row">

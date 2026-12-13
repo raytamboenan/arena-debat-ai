@@ -2060,3 +2060,147 @@ details.disclosure[open] > summary .chev {
 .podium-timer__fill--warn {
   background: var(--danger);
 }
+
+/* Judging progress and per-turn revisions */
+.rubric-table {
+  overflow-x: auto;
+  margin-bottom: 16px;
+}
+
+.rubric-table .sb-table th {
+  padding-right: 8px;
+  color: var(--muted);
+}
+
+.rubric-table .sb-table td {
+  padding-right: 8px;
+}
+
+.score-heading {
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.score-heading .eyebrow,
+.score-info,
+.weight-note,
+.revision-history {
+  color: var(--muted);
+}
+
+.score-info,
+.weight-note {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.score-info {
+  margin: 10px 0;
+}
+
+.sb-main .score-info {
+  margin-bottom: 0;
+}
+
+.score-strip {
+  scroll-margin-top: 100px;
+}
+
+.manual-judge-box .segmented,
+.judge-detail__item header {
+  flex-wrap: wrap;
+}
+
+.manual-judge-box .row > :is(.textarea, .input) {
+  min-width: min(100%, 175px);
+}
+
+.manual-crit-field label b {
+  color: var(--gold);
+  font-weight: 500;
+}
+
+.crit__row {
+  gap: 6px;
+  color: var(--muted);
+}
+
+.crit__row b {
+  color: var(--text);
+}
+
+.reassess-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 13px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+}
+
+.revision-history {
+  margin-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.revision-history summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 4px;
+}
+
+.revision-history summary:hover,
+.revision-history summary:focus-visible,
+.revision-meta b,
+.revision-vote strong,
+.revision-values b {
+  color: var(--text);
+}
+
+.revision-history ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.revision-history li {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  border-radius: 12px;
+}
+
+.revision-meta {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.revision-history p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+
+.revision-history .revision-label {
+  color: var(--gold);
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.revision-vote {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.revision-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  font-size: 12px;
+}

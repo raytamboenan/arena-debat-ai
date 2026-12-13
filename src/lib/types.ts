@@ -85,7 +85,13 @@ export interface JudgeScore {
   error?: string;
 }
 
+/** Each entry preserves a superseded value. Only Turn.judgements counts toward the result. */
+export type TurnRevision =
+  | { kind: "argument"; at: number; content: string; judgements: JudgeScore[] }
+  | { kind: "score"; at: number; before: JudgeScore; after: JudgeScore };
+
 export interface Turn extends ScheduleStep {
+  revisions?: TurnRevision[];
   id: string;
   content: string;
   status: "streaming" | "done" | "error";

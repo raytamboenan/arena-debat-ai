@@ -6,10 +6,12 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import ManualWorkbench from "@/components/ManualWorkbench";
 import Scoreboard from "@/components/Scoreboard";
 import TurnCard from "@/components/TurnCard";
-import { IconCheck, IconDownload, IconPlay, IconStop } from "@/components/icons";
+import { IconDownload, IconPlay, IconStop } from "@/components/icons";
 import { buildSchedule, phaseLabel } from "@/lib/debate";
 import { exportJSON, exportMarkdown } from "@/lib/export";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
+import { needsReassessment } from "@/lib/revisions";
+import { scoringProgress } from "@/lib/scoring";
 import { getDebate } from "@/lib/storage";
 import { useQueueStatus } from "@/lib/rateLimitQueue";
 import { useDebateRunner } from "@/lib/useDebateRunner";
@@ -27,9 +29,8 @@ function ArenaView({ initial }: { initial: Debate }) {
     stop,
     retryJudge,
     submitManualTurn,
-    editManualTurn,
+    editTurn,
     setManualJudgement,
-    setDebateStatus,
     changeDebaterEndpoint,
   } = useDebateRunner(initial);
   const startedRef = useRef(false);
@@ -73,14 +74,16 @@ function ArenaView({ initial }: { initial: Debate }) {
   const doneTurns = debate.turns.filter((t) => t.status === "done");
   const doneCount = doneTurns.length;
   const judging = debate.turns.some((t) => t.judging);
-  const paused = !isManual && !running && debate.status !== "finished";
+  const progress = scoringProgress(debate);
+  const paused = !isManual && !running && !judging && !progress.complete;
+  const waitingForScores = doneCount === schedule.length && !progress.complete;
   const next = schedule[debate.turns.length];
 
   let statusTag = <span className="tag tag--ok">Selesai</span>;
   if (isManual) {
     if (debate.status === "finished") statusTag = <span className="tag tag--ok">Selesai</span>;
     else statusTag = <span className="tag tag--gold">Mode Manual (Copy-Paste)</span>;
-  } else if (running) {
+  } else if (running || judging) {
     statusTag = (
       <span className="tag tag--gold">
         <span className="spinner" style={{ width: 10, height: 10 }} /> Berlangsung
@@ -89,6 +92,8 @@ function ArenaView({ initial }: { initial: Debate }) {
   } else if (paused) {
     statusTag = <span className="tag">Dijeda</span>;
   }
+
+  if (waitingForScores && !running && !judging) statusTag = <span className="tag tag--gold">Menunggu penilaian</span>;
 
   return (
     <>
@@ -122,27 +127,7 @@ function ArenaView({ initial }: { initial: Debate }) {
             )}
             {!isManual && paused && (
               <button id="btn-resume" type="button" className="btn" onClick={start}>
-                <IconPlay size={14} /> Lanjutkan
-              </button>
-            )}
-            {isManual && doneCount > 0 && debate.status !== "finished" && (
-              <button
-                id="btn-finish-manual"
-                type="button"
-                className="btn"
-                onClick={() => setDebateStatus("finished")}
-              >
-                <IconCheck size={14} /> Selesaikan Debat
-              </button>
-            )}
-            {isManual && debate.status === "finished" && next && (
-              <button
-                id="btn-reopen-manual"
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setDebateStatus("running")}
-              >
-                Lanjutkan Giliran
+                <IconPlay size={14} /> {waitingForScores ? "Lengkapi penilaian" : "Lanjutkan"}
               </button>
             )}
             <button
@@ -169,7 +154,7 @@ function ArenaView({ initial }: { initial: Debate }) {
 
       <div className="arena">
         <section className="timeline" aria-label="Transkrip debat">
-          {!isManual && paused && ai.endpoints.length > 0 && (
+          {!isManual && paused && !waitingForScores && ai.endpoints.length > 0 && (
             <div className="card card__body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <div>
@@ -209,15 +194,15 @@ function ArenaView({ initial }: { initial: Debate }) {
 
           {debate.turns.map((t, idx) => (
             <TurnCard
-              key={t.id}
+              key={`${t.id}-${t.revisions?.filter((r) => r.kind === "argument").length ?? 0}`}
               turn={t}
               prior={debate.turns.slice(0, idx).filter((x) => x.status === "done")}
               config={config}
-              defaultOpen={isManual && t.id === newestManualTurnId}
+              defaultOpen={isManual && (t.id === newestManualTurnId || needsReassessment(t, config))}
               onRetryJudge={retryJudge}
-              onEditTurn={isManual ? editManualTurn : undefined}
+              onEditTurn={!running && !judging ? editTurn : undefined}
               onSaveManualJudge={isManual ? setManualJudgement : undefined}
-              canRetry={!running}
+              canRetry={!running && !judging}
             />
           ))}
 
@@ -237,26 +222,17 @@ function ArenaView({ initial }: { initial: Debate }) {
             />
           )}
 
-          {isManual && !next && debate.status !== "finished" && (
-            <div
-              className="card card__body"
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}
-            >
-              <div>
-                <b>Semua {schedule.length} giliran debat sudah masuk!</b>
-                <p className="hint" style={{ margin: "4px 0 0" }}>
-                  Kamu dapat melengkapi skor juri pada tiap giliran di atas, lalu klik Selesaikan untuk mengumumkan hasil akhir.
-                </p>
-              </div>
-              <button
-                id="btn-finish-bottom"
-                type="button"
-                className="btn btn--primary"
-                style={{ padding: "11px 20px" }}
-                onClick={() => setDebateStatus("finished")}
-              >
-                <IconCheck size={15} /> Selesaikan & Umumkan Pemenang
-              </button>
+          {waitingForScores && !running && !judging && (
+            <div className="card card__body">
+              <b>Masih ada {progress.expected - progress.received} penilaian yang belum lengkap.</b>
+              <p className="muted" style={{ margin: "4px 0 12px" }}>
+                Hasil akhir muncul otomatis setelah semua juri menilai setiap giliran.
+              </p>
+              {progress.firstMissing && (
+                <a className="btn btn--sm" href={`#turn-${progress.firstMissing.id}-scores`}>
+                  Lihat giliran yang belum lengkap
+                </a>
+              )}
             </div>
           )}
 

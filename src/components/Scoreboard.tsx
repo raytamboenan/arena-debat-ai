@@ -1,7 +1,7 @@
 "use client";
 
 import { IconTrophy } from "@/components/icons";
-import { fmt, sideStats } from "@/lib/debate";
+import { fmt, scoringProgress, sideStats } from "@/lib/scoring";
 import { participantSubtitle } from "@/lib/providers";
 import type { Debate } from "@/lib/types";
 
@@ -14,11 +14,10 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
   const ta = Number.isFinite(sa.total) ? sa.total : 0;
   const tb = Number.isFinite(sb.total) ? sb.total : 0;
   const share = hasScores && ta + tb > 0 ? (ta / (ta + tb)) * 100 : 50;
-  const finished = debate.status === "finished" && Number.isFinite(sa.total) && Number.isFinite(sb.total);
-  const ra = Number(ta.toFixed(1));
-  const rb = Number(tb.toFixed(1));
-  const diff = Math.abs(ra - rb);
-  const winner = ra === rb ? null : ra > rb ? a : b;
+  const progress = scoringProgress(debate);
+  const finished = progress.complete && Number.isFinite(sa.total) && Number.isFinite(sb.total);
+  const diff = Math.abs(ta - tb);
+  const winner = ta === tb ? null : ta > tb ? a : b;
 
   const cls = (x: number, y: number, side: "a" | "b") =>
     Number.isFinite(x) && Number.isFinite(y) && x !== y && (side === "a" ? x > y : y > x) ? `win-${side}` : "";
@@ -26,8 +25,11 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
   return (
     <aside className="scoreboard" aria-label="Papan skor">
       <section className="card sb-main">
-        <div className="eyebrow" style={{ marginBottom: 14 }}>
-          Skor rata-rata
+        <div className="row score-heading" role="status">
+          <span className="eyebrow">{finished ? "Skor Akhir" : "Skor Sementara"}</span>
+          <span className={finished ? "tag tag--ok" : "tag tag--gold"}>
+            {progress.received}/{progress.expected} penilaian
+          </span>
         </div>
         <div className="sb-sides">
           <div className="sb-side">
@@ -48,6 +50,12 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
           <span className="tug__a" style={{ flexBasis: `${share}%` }} />
           <span className="tug__b" style={{ flexBasis: `${100 - share}%` }} />
         </div>
+        {!finished && (
+          <p className="score-info">
+            {progress.completeTurns} dari {progress.totalTurns} giliran sudah dinilai semua juri.
+            Hanya giliran lengkap yang dihitung.
+          </p>
+        )}
         {finished && (
           <div className="winner" id="winner-banner">
             <IconTrophy size={18} style={{ color: "var(--gold)" }} />
@@ -102,7 +110,7 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
               return (
                 <div key={c.id} className="crit-compare__row" title={c.description}>
                   <div className="hbar hbar--a">
-                    <span>{fmt(va, 0)}</span>
+                    <span>{fmt(va)}</span>
                     <span className="hbar__track">
                       <i style={{ width: `${Number.isFinite(va) ? va : 0}%` }} />
                     </span>
@@ -112,7 +120,7 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
                     <span className="hbar__track">
                       <i style={{ width: `${Number.isFinite(vb) ? vb : 0}%` }} />
                     </span>
-                    <span>{fmt(vb, 0)}</span>
+                    <span>{fmt(vb)}</span>
                   </div>
                 </div>
               );

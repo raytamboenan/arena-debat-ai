@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconDownload, IconEye, IconTrash, IconUpload } from "@/components/icons";
-import { buildSchedule, fmt, sideStats } from "@/lib/debate";
+import { fmt, scoringProgress, sideStats } from "@/lib/scoring";
 import { download, exportMarkdown } from "@/lib/export";
 import { deleteDebate, importDebates, listDebates } from "@/lib/storage";
 import type { Debate } from "@/lib/types";
@@ -101,8 +101,8 @@ export default function HistoryPage() {
             const [a, b] = d.config.debaters;
             const sa = sideStats(d, 0).total;
             const sb = sideStats(d, 1).total;
-            const done = d.turns.filter((t) => t.status === "done").length;
-            const total = buildSchedule(d.config).length;
+            const progress = scoringProgress(d);
+            const revisions = d.turns.reduce((count, t) => count + (t.revisions?.length ?? 0), 0);
             const isManual = d.config.mode === "manual";
             return (
               <article key={d.id} className="card history-card" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
@@ -112,11 +112,11 @@ export default function HistoryPage() {
                   </span>
                   <div className="row" style={{ gap: 6 }}>
                     <span className="tag">{isManual ? "Manual" : "API"}</span>
-                    {d.status === "finished" ? (
+                    {progress.complete ? (
                       <span className="tag tag--ok">Selesai</span>
                     ) : (
-                      <span className="tag mono">
-                        {done}/{total}
+                      <span className="tag tag--gold">
+                        Skor sementara · {progress.received}/{progress.expected} penilaian
                       </span>
                     )}
                   </div>
@@ -151,6 +151,7 @@ export default function HistoryPage() {
                   >
                     <IconDownload size={14} /> MD
                   </button>
+                  {revisions > 0 && <span className="tag">{revisions} revisi</span>}
                   <span style={{ flex: 1 }} />
                   <button
                     type="button"

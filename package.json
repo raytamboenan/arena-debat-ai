@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "node scripts/serve-static.mjs",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:scoring": "tsc tests/scoring.test.ts --outDir build/scoring --strict --skipLibCheck --target es2022 --module commonjs && node --test build/scoring/tests/scoring.test.js"
   },
   "dependencies": {
     "next": "16.5.1",

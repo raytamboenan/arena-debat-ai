@@ -10,6 +10,8 @@ import {
 } from "./clientLlm";
 import { buildSchedule, uid } from "./debate";
 import { toSnapshot } from "./providers";
+import { recordJudgement, reviseArgument } from "./revisions";
+import { reconcileResult, validJudgements } from "./scoring";
 import { getEndpoints, saveDebate } from "./storage";
 import type { Debate, Debater, JudgeScore, Turn } from "./types";
 
@@ -32,7 +34,8 @@ export function useDebateRunner(initial: Debate) {
   }, []);
 
   const update = useCallback((fn: (d: Debate) => Debate, persist = false) => {
-    ref.current = fn(ref.current);
+    const next = fn(ref.current);
+    ref.current = persist ? reconcileResult(next) : next;
     setDebate(ref.current);
     if (persist) saveDebate(ref.current);
   }, []);
@@ -53,7 +56,7 @@ export function useDebateRunner(initial: Debate) {
       if (!d || d.config.mode === "manual") return;
       const idx = d.turns.findIndex((t) => t.id === turnId);
       const turn = d.turns[idx];
-      if (!turn || turn.status !== "done") return;
+      if (!turn || turn.status !== "done" || turn.judging) return;
       const prior = d.turns.slice(0, idx).filter((t) => t.status === "done");
       const ids = judgeIds ?? d.config.judges.map((j) => j.id);
       if (!ids.length) return;
@@ -63,8 +66,7 @@ export function useDebateRunner(initial: Debate) {
         ...t,
         judging: true,
         activeJudgeIds: (t.activeJudgeIds ?? []).filter((id) => !ids.includes(id)),
-        judgements: t.judgements.filter((j) => !ids.includes(j.judgeId)),
-      }));
+      }), true);
 
       await Promise.all(
         ids.map(async (judgeId) => {
@@ -89,9 +91,8 @@ export function useDebateRunner(initial: Debate) {
             result = { judgeId, scores: {}, comment: "", average: NaN, error: (e as Error).message };
           }
           patchTurn(turnId, (t) => ({
-            ...t,
+            ...recordJudgement(t, result, d.config),
             activeJudgeIds: (t.activeJudgeIds ?? []).filter((id) => id !== judgeId),
-            judgements: [...t.judgements.filter((x) => x.judgeId !== judgeId), result],
           }));
         }),
       );
@@ -101,7 +102,7 @@ export function useDebateRunner(initial: Debate) {
   );
 
   const start = useCallback(async () => {
-    if (runningRef.current || !ref.current || ref.current.config.mode === "manual") return;
+    if (runningRef.current || ref.current.config.mode === "manual" || ref.current.turns.some((t) => t.judging)) return;
     runningRef.current = true;
     setRunning(true);
     const ac = new AbortController();
@@ -114,8 +115,9 @@ export function useDebateRunner(initial: Debate) {
     const pending: Promise<void>[] = [];
 
     for (const t of ref.current.turns) {
+      const votes = validJudgements(t, cfg);
       const missing = cfg.judges
-        .filter((j) => !t.judgements.some((x) => x.judgeId === j.id && !x.error))
+        .filter((j) => !votes.some((x) => x.judgeId === j.id))
         .map((j) => j.id);
       if (missing.length) pending.push(judgeTurn(t.id, missing, ac.signal));
     }
@@ -168,8 +170,8 @@ export function useDebateRunner(initial: Debate) {
         pending.push(judgeTurn(turn.id, undefined, ac.signal));
       }
       await Promise.all(pending);
-      if (!ac.signal.aborted) update((d) => ({ ...d, status: "finished" }), true);
-      else update((d) => ({ ...d, status: "stopped" }), true);
+      // reconcileResult promotes only a complete schedule and panel to "finished".
+      update((d) => ({ ...d, status: "stopped" }), true);
     } catch (e) {
       const aborted = ac.signal.aborted;
       const msg = aborted ? "Dihentikan." : (e as Error).message;
@@ -186,7 +188,9 @@ export function useDebateRunner(initial: Debate) {
   }, []);
 
   const retryJudge = useCallback(
-    (turnId: string, judgeId: string) => judgeTurn(turnId, [judgeId]),
+    (turnId: string, judgeId: string) => {
+      if (!runningRef.current) return judgeTurn(turnId, [judgeId]);
+    },
     [judgeTurn],
   );
 
@@ -210,62 +214,27 @@ export function useDebateRunner(initial: Debate) {
         judgements: [],
         judging: false,
       };
-      const allTurnsDone = d.turns.length + 1 >= schedule.length;
-      const noJudges = d.config.judges.length === 0;
-      update(
-        (cur) => ({
-          ...cur,
-          turns: [...cur.turns, turn],
-          status: allTurnsDone && noJudges ? "finished" : cur.status,
-        }),
-        true,
-      );
+      update((cur) => ({ ...cur, turns: [...cur.turns, turn] }), true);
       return turn.id;
     },
     [update],
   );
 
-  const editManualTurn = useCallback(
+  const editTurn = useCallback(
     (turnId: string, content: string) => {
-      const trimmed = content.trim();
-      if (!trimmed) return;
-      patchTurn(turnId, (t) => ({ ...t, content: trimmed }), true);
+      if (runningRef.current || ref.current.turns.some((t) => t.judging)) return;
+      patchTurn(turnId, (t) => reviseArgument(t, content), true);
     },
     [patchTurn],
   );
 
   const setManualJudgement = useCallback(
     (turnId: string, score: JudgeScore) => {
-      update((cur) => {
-        const turns = cur.turns.map((t) =>
-          t.id === turnId
-            ? {
-                ...t,
-                judgements: [...t.judgements.filter((x) => x.judgeId !== score.judgeId), score],
-              }
-            : t,
-        );
-        const schedule = buildSchedule(cur.config);
-        const allTurnsDone = turns.length >= schedule.length;
-        const allScored =
-          allTurnsDone &&
-          cur.config.judges.length > 0 &&
-          turns.every((t) => cur.config.judges.every((j) => t.judgements.some((x) => x.judgeId === j.id && !x.error)));
-        return {
-          ...cur,
-          turns,
-          status: allScored ? "finished" : cur.status,
-        };
-      }, true);
+      const cfg = ref.current.config;
+      if (cfg.mode !== "manual") return;
+      patchTurn(turnId, (t) => recordJudgement(t, score, cfg), true);
     },
-    [update],
-  );
-
-  const setDebateStatus = useCallback(
-    (status: Debate["status"]) => {
-      update((cur) => ({ ...cur, status }), true);
-    },
-    [update],
+    [patchTurn],
   );
 
   const changeDebaterEndpoint = useCallback(
@@ -295,9 +264,8 @@ export function useDebateRunner(initial: Debate) {
     stop,
     retryJudge,
     submitManualTurn,
-    editManualTurn,
+    editTurn,
     setManualJudgement,
-    setDebateStatus,
     changeDebaterEndpoint,
   };
 }

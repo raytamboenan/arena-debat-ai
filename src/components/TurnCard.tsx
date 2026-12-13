@@ -1,19 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import RevisionHistory from "@/components/RevisionHistory";
 import { copyToClipboard } from "@/components/ManualWorkbench";
 import { IconCheck, IconChevron, IconCopy, IconEdit, IconRefresh } from "@/components/icons";
 import {
   estimateSpeakingSeconds,
-  fmt,
   formatClock,
-  parseJudgementText,
   phaseLabel,
   SPEAKING_SECONDS_PER_TURN,
-  turnScore,
 } from "@/lib/debate";
 import { fullManualJudgePrompt } from "@/lib/prompts";
 import { participantSubtitle } from "@/lib/providers";
+import { needsReassessment } from "@/lib/revisions";
+import { fmt, parseJudgementText, phaseWeights, turnScore, validateJudgement } from "@/lib/scoring";
 import type { DebateConfig, JudgeScore, Turn } from "@/lib/types";
 
 interface Props {
@@ -57,7 +57,7 @@ export default function TurnCard({
   const existingForActive = turn.judgements.find((x) => x.judgeId === activeJudge?.id);
 
   const [directScores, setDirectScores] = useState<Record<string, string>>(() =>
-    Object.fromEntries(config.criteria.map((c) => [c.id, String(existingForActive?.scores?.[c.id] ?? 75)])),
+    Object.fromEntries(config.criteria.map((c) => [c.id, String(existingForActive?.scores?.[c.id] ?? "")])),
   );
   const [directComment, setDirectComment] = useState(existingForActive?.comment ?? "");
 
@@ -66,13 +66,14 @@ export default function TurnCard({
     setManualErr("");
     setPasteBox("");
     const ex = turn.judgements.find((x) => x.judgeId === jid);
-    setDirectScores(Object.fromEntries(config.criteria.map((c) => [c.id, String(ex?.scores?.[c.id] ?? 75)])));
+    setDirectScores(Object.fromEntries(config.criteria.map((c) => [c.id, String(ex?.scores?.[c.id] ?? "")])));
     setDirectComment(ex?.comment ?? "");
   };
 
+  const weights = phaseWeights(config.criteria, turn.phase);
   const side = turn.side === 0 ? "a" : "b";
   const d = config.debaters[turn.side];
-  const score = turnScore(turn);
+  const score = turnScore(turn, config);
   const streaming = turn.status === "streaming";
   const thinking = streaming && !turn.content;
   const speaking = streaming && Boolean(turn.content);
@@ -116,53 +117,26 @@ export default function TurnCard({
     }
   };
 
-  const handleApplyPastedJudge = () => {
+  const saveScores = (fromPaste: boolean) => {
     if (!activeJudge || !onSaveManualJudge) return;
     setManualErr("");
-    if (!pasteBox.trim()) {
-      setManualErr("Tempel dulu balasan penilaian dari AI juri.");
-      return;
-    }
     try {
-      const parsed = parseJudgementText(pasteBox, config);
-      onSaveManualJudge(turn.id, { judgeId: activeJudge.id, ...parsed });
-      setDirectScores(Object.fromEntries(config.criteria.map((c) => [c.id, String(parsed.scores[c.id] ?? 75)])));
-      setDirectComment(parsed.comment);
-      setPasteBox("");
-      // Auto-advance to next unscored judge if any
+      const result = fromPaste
+        ? parseJudgementText(pasteBox, config, turn.phase)
+        : validateJudgement(directScores, directComment, config, turn.phase);
+      onSaveManualJudge(turn.id, { judgeId: activeJudge.id, ...result });
       const nextJudge = config.judges.find(
         (j) => j.id !== activeJudge.id && !turn.judgements.some((x) => x.judgeId === j.id && !x.error),
       );
       if (nextJudge) selectJudgeTab(nextJudge.id);
+      else {
+        setPasteBox("");
+        setDirectScores(Object.fromEntries(config.criteria.map((c) => [c.id, String(result.scores[c.id])])));
+        setDirectComment(result.comment);
+      }
     } catch (e) {
       setManualErr((e as Error).message);
     }
-  };
-
-  const handleSaveDirectScores = () => {
-    if (!activeJudge || !onSaveManualJudge) return;
-    setManualErr("");
-    const scores: Record<string, number> = {};
-    for (const c of config.criteria) {
-      const n = parseInt(directScores[c.id] ?? "0", 10);
-      if (!Number.isFinite(n) || n < 0 || n > 100) {
-        setManualErr(`Nilai "${c.name}" harus angka 0–100.`);
-        return;
-      }
-      scores[c.id] = n;
-    }
-    const vals = Object.values(scores);
-    const average = vals.reduce((a, b) => a + b, 0) / vals.length;
-    onSaveManualJudge(turn.id, {
-      judgeId: activeJudge.id,
-      scores,
-      comment: directComment.trim(),
-      average,
-    });
-    const nextJudge = config.judges.find(
-      (j) => j.id !== activeJudge.id && !turn.judgements.some((x) => x.judgeId === j.id && !x.error),
-    );
-    if (nextJudge) selectJudgeTab(nextJudge.id);
   };
 
   return (
@@ -195,7 +169,7 @@ export default function TurnCard({
               ⏱ ~{estSpokenSec} dtk
             </span>
           )}
-          {isManual && onEditTurn && !editingText && (
+          {turn.status === "done" && onEditTurn && !editingText && (
             <button
               type="button"
               className="btn btn--sm btn--ghost"
@@ -224,13 +198,20 @@ export default function TurnCard({
             <textarea
               className="textarea"
               rows={4}
+              aria-label="Ubah argumen"
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
             />
+            {doneJudges > 0 && (
+              <p className="score-info">
+                Mengubah argumen akan mengarsipkan skor dan komentar lama. Semua juri perlu menilai ulang giliran ini.
+              </p>
+            )}
             <div className="row">
               <button
                 type="button"
                 className="btn btn--sm"
+                disabled={!onEditTurn || !draftText.trim() || draftText.trim() === turn.content.trim()}
                 onClick={() => {
                   onEditTurn?.(turn.id, draftText);
                   setEditingText(false);
@@ -264,8 +245,14 @@ export default function TurnCard({
 
         {turn.status === "error" && <div className="turn__error">⚠ {turn.error}</div>}
 
-        {showFoot && (
+        {showFoot && !editingText && (
           <div className="turn__foot">
+            {needsReassessment(turn, config) && (
+              <div className="reassess-note" role="status">
+                <b>Perlu dinilai ulang</b>
+                <span>{isManual ? "Isi skor untuk versi terbaru." : "Klik Lengkapi penilaian atau Lanjutkan untuk meminta skor baru."}</span>
+              </div>
+            )}
             <button
               type="button"
               className="score-strip"
@@ -303,7 +290,7 @@ export default function TurnCard({
                     );
                   return (
                     <span key={j.id} className="jpill">
-                      {j.name} <b>{fmt(r.average, 0)}</b>
+                      {j.name} <b>{fmt(r.average)}</b>
                     </span>
                   );
                 })}
@@ -331,7 +318,7 @@ export default function TurnCard({
                           aria-pressed={activeJudge.id === j.id}
                           onClick={() => selectJudgeTab(j.id)}
                         >
-                          {j.name} {r ? `(${fmt(r.average, 0)})` : ""}
+                          {j.name} {r ? `(${fmt(r.average)})` : ""}
                         </button>
                       );
                     })}
@@ -382,7 +369,7 @@ export default function TurnCard({
                       id={`apply-paste-${turn.id}`}
                       type="button"
                       className="btn"
-                      onClick={handleApplyPastedJudge}
+                      onClick={() => saveScores(true)}
                     >
                       Terapkan Skor
                     </button>
@@ -390,21 +377,31 @@ export default function TurnCard({
                 </div>
 
                 <div className="field">
-                  <span className="label">Cara 2 — Atau isi / ubah skor 0–100 langsung</span>
+                  <span className="label">Cara 2 — Isi atau ubah semua skor dengan bilangan bulat 0–100</span>
+                  <span className="weight-note">
+                    {weights
+                      ? "Masukkan nilai asli. Bobot diterapkan otomatis." + (turn.phase === "opening" ? " Sanggahan tetap diisi, tetapi tidak dihitung saat pembukaan." : "")
+                      : "Semua indikator berbobot sama."}
+                  </span>
                   <div className="manual-crit-inputs">
                     {config.criteria.map((c) => (
                       <div key={c.id} className="manual-crit-field">
                         <label htmlFor={`direct-${turn.id}-${c.id}`}>
                           <span>{c.name}</span>
+                          {weights && <b className="mono">{weights[c.id]}%</b>}
                         </label>
                         <input
                           id={`direct-${turn.id}-${c.id}`}
                           type="number"
                           min={0}
                           max={100}
+                          step={1}
+                          required
+                          inputMode="numeric"
+                          placeholder="0–100"
                           className="input mono"
                           style={{ padding: "6px 9px", fontSize: 13.5 }}
-                          value={directScores[c.id] ?? "75"}
+                          value={directScores[c.id] ?? ""}
                           onChange={(e) => setDirectScores({ ...directScores, [c.id]: e.target.value })}
                         />
                       </div>
@@ -423,14 +420,14 @@ export default function TurnCard({
                       id={`save-direct-${turn.id}`}
                       type="button"
                       className="btn"
-                      onClick={handleSaveDirectScores}
+                      onClick={() => saveScores(false)}
                     >
                       <IconCheck size={14} /> Simpan Skor {activeJudge.name}
                     </button>
                   </div>
                 </div>
 
-                {manualErr && <div className="turn__error" style={{ marginTop: 0 }}>{manualErr}</div>}
+                {manualErr && <div role="alert" className="turn__error" style={{ marginTop: 0 }}>{manualErr}</div>}
               </div>
             )}
 
@@ -446,10 +443,9 @@ export default function TurnCard({
                           <b>{j.name}</b>{" "}
                           <span className="faint">· {participantSubtitle(config.mode, j)}</span>
                         </span>
-                        {r.error ? (
-                          canRetry &&
-                          !isManual &&
-                          onRetryJudge && (
+                        <div className="row">
+                          {!r.error && <b className="mono" style={{ fontSize: 15 }}>{fmt(r.average)}</b>}
+                          {canRetry && !isManual && onRetryJudge && (
                             <button
                               type="button"
                               className="btn btn--sm"
@@ -458,12 +454,8 @@ export default function TurnCard({
                             >
                               <IconRefresh size={14} /> Nilai ulang
                             </button>
-                          )
-                        ) : (
-                          <b className="mono" style={{ fontSize: 15 }}>
-                            {fmt(r.average)}
-                          </b>
-                        )}
+                          )}
+                        </div>
                       </header>
                       {r.error ? (
                         <p style={{ color: "var(--danger)" }}>{r.error}</p>
@@ -476,7 +468,7 @@ export default function TurnCard({
                               return (
                                 <div key={c.id} className="crit">
                                   <div className="crit__row">
-                                    <span>{c.name}</span>
+                                    <span>{c.name}{weights && ` · ${weights[c.id]}%`}</span>
                                     <b>{typeof v === "number" ? v : "–"}</b>
                                   </div>
                                   <div className={`bar bar--${side}`}>
@@ -495,6 +487,7 @@ export default function TurnCard({
             )}
           </div>
         )}
+        <RevisionHistory turn={turn} config={config} />
       </div>
     </article>
   );
