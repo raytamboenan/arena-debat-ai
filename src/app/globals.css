@@ -2346,3 +2346,142 @@ details.disclosure[open] > summary .chev {
   gap: 3px 12px;
   font-size: 12px;
 }
+
+/* One response per judge at the end of a manual debate. */
+.final-judging,
+#debate-scoreboard {
+  scroll-margin-top: 96px;
+}
+
+.final-judging {
+  background:
+    radial-gradient(100% 220px at 0% 0%, var(--gold-soft), transparent 75%),
+    linear-gradient(180deg, var(--surface), var(--bg-2));
+  overflow-wrap: anywhere;
+}
+
+.final-judging__head {
+  justify-content: space-between;
+}
+
+.final-judging .hint {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.final-judging__judges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 8px;
+}
+
+.final-judging__judges button {
+  display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: 11px 12px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.final-judging__judges button:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.final-judging__judges button[aria-pressed="true"] {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.final-judging__judges span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.final-judging__judges svg,
+.final-judging__success {
+  color: var(--ok);
+}
+
+.final-judging__replace,
+.final-judging__success,
+.final-judging__review,
+.turn-correction {
+  font-size: 13px;
+}
+
+.final-judging__replace {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.final-judging__replace input {
+  accent-color: var(--gold);
+  margin-top: 3px;
+}
+
+.final-judging .textarea {
+  font-size: 13px;
+}
+
+.final-judging .turn__error {
+  margin: 0;
+}
+
+.final-judging__review summary,
+.turn-correction summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 6px 0;
+}
+
+.final-judging__review .sb-table {
+  table-layout: fixed;
+  margin-top: 8px;
+}
+
+.final-judging__review .sb-table th {
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.final-judging__review a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .final-judging {
+    padding: 16px;
+  }
+
+  .final-judging__judges {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 114px), 1fr));
+  }
+
+  .final-judging .btn,
+  .turn-correction .btn,
+  .turn-correction .segmented button {
+    white-space: normal;
+  }
+
+  .final-judging .btn--primary {
+    width: 100%;
+  }
+}

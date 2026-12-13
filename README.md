@@ -7,13 +7,24 @@ Proyek ini dikemas sebagai **Static Web App (`output: "export"`)** sehingga dapa
 ## Fitur Utama
 
 1. **Debat Manual (Copy-Paste Prompt)** — *Tanpa API Key*
-   - Sistem merakit otomatis **Prompt Debater** untuk tiap babak (beserta konteks transkrip) dan **Prompt Juri** 5 indikator.
-   - Tinggal *copy-paste* ke chat AI mana pun yang dibuka di browser, lalu tempel balasan argumen & skor ke arena.
+   - Salin prompt peserta untuk tiap giliran, lalu tempel argumennya sampai kedua penutup selesai.
+   - Gunakan satu prompt per juri di akhir debat. Arena menempatkan skor dan komentar di setiap giliran.
 2. **Debat Otomatis dengan Custom API**
    - Bebas mendaftarkan koneksi API sesuai AI yang kamu punya (Nama tampilan, Format protokol endpoint *OpenAI-Compatible / Google Gemini REST / Anthropic Messages*, Base URL, Model ID, dan API Key) lengkap dengan tombol **Tes Koneksi**.
    - Kunci API dan riwayat debat disimpan langsung di browser pengguna masing-masing (`localStorage`).
 3. **5 Indikator Penilaian Juri (0–100)**
    - *Logika & Penalaran*, *Bukti & Fakta*, *Ketajaman Sanggahan*, *Kejelasan & Fokus*, serta *Daya Persuasi & Etika*.
+
+## Penilaian akhir Debat Manual
+
+1. Simpan penutup peserta B untuk membuka **Penilaian akhir**. Jika kamu membuka kembali debat dari riwayat, klik **Penilaian akhir** di atas transkrip.
+2. Pilih juri, klik **Salin prompt juri**, lalu tempel di percakapan AI baru. Prompt memuat seluruh transkrip aktif, bahan rujukan, bobot tiap babak dan templat JSON. Nilai juri lain dan versi argumen terdahulu tidak disertakan.
+3. Tempel seluruh jawaban JSON sekali. Tinjau **Pratinjau penempatan nilai**, lalu klik **Terapkan**. Arena berpindah ke juri yang belum selesai.
+4. Klik skor di bawah argumen untuk membaca komentar, melihat indikator, atau mengoreksi satu giliran. Hasil akhir muncul setelah setiap giliran dinilai oleh semua juri.
+
+Contohnya, tiga ronde sanggahan dengan dua pembukaan dan dua penutup menghasilkan sepuluh giliran. Tiga juri cukup memberikan tiga jawaban yang menghasilkan 30 penilaian terpisah. Juri diminta menilai secara kronologis berdasarkan informasi yang tersedia pada setiap giliran. Semua giliran terlihat oleh AI dalam satu prompt, jadi tinjau komentarnya untuk memeriksa kepatuhan terhadap aturan ini.
+
+Setiap penilaian memerlukan kode giliran unik, skor bulat 0–100 untuk semua indikator dan komentar. Jika JSON terpotong, ada kode yang hilang atau salah, atau transkrip sudah berubah, Arena menolak seluruh jawaban juri itu. Setelah mengubah argumen atau referensi, salin prompt baru. Nilai sah yang sudah ada tetap dipertahankan kecuali kamu mencentang opsi untuk menggantinya. Perubahan skor masuk ke riwayat revisi.
 
 ## Mengisi posisi dan persona dari topik
 
@@ -39,7 +50,7 @@ Peserta menanggapi klaim terkuat dari giliran terakhir lawan. Hingga enam ronde 
 
 Di **Rujukan bersama**, tempel identitas sumber, temuan atau kutipan, dan konteksnya. Kedua peserta dan juri menerima bahan yang sama. Rujukan disimpan dalam draf dan riwayat serta ikut diekspor. Saat topik berubah, tinjau kembali rujukan sebelum menggunakannya untuk topik baru.
 
-Mode manual dan API menggunakan instruksi yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
+Kedua mode memakai pedoman bukti dan bobot penilaian yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
 
 ## Menyiapkan naskah video
 

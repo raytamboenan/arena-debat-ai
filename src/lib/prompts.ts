@@ -1,7 +1,8 @@
 import { phaseLabel, sharedSources, turnSeconds, wordRange } from "./debate";
+import { manualJudgeTemplate, turnCode } from "./manualScoring";
 import { phaseWeights } from "./scoring";
 import { referenceMarker, speechOf } from "./speech";
-import type { DebateConfig, Judge, Lang, ScheduleStep, Speech, Turn } from "./types";
+import type { Debate, DebateConfig, Judge, Lang, ScheduleStep, Speech, Turn } from "./types";
 
 const rebuttalFocus: Record<Lang, string[]> = {
   id: [
@@ -130,6 +131,11 @@ If you used sources, then write exactly ${referenceMarker.en} on a separate line
   return { system, prompt };
 }
 
+const rebuttalStandard: Record<Lang, string> = {
+  id: "Bandingkan dengan GILIRAN TERAKHIR LAWAN. Sanggahan kuat menjawab inti dan pertanyaan lawan secara adil, menguji alasan dengan bukti atau contoh tandingan, dan menjelaskan dampaknya. Penolakan umum, distorsi dan pengulangan tanpa jawaban baru lemah.",
+  en: "Compare with the LATEST OPPONENT TURN. A strong reply fairly answers the core objection and questions, tests reasoning with evidence or a counterexample and explains the consequence. Generic denial, distortion and repetition without a new answer are weak.",
+};
+
 function judgeFocus(step: ScheduleStep, lang: Lang) {
   const id = lang === "id";
   if (step.phase === "opening") return id
@@ -138,9 +144,23 @@ function judgeFocus(step: ScheduleStep, lang: Lang) {
   if (step.phase === "closing") return id
     ? "Periksa apakah simpulan menimbang keberatan dan jawaban yang benar-benar muncul. Jangan menuntut bukti baru atau memberi bonus untuk klaim baru yang belum diuji."
     : "Check whether the conclusion weighs objections and responses actually made. Do not demand new evidence or reward untested new claims.";
-  return id
-    ? `Bandingkan dengan GILIRAN TERAKHIR LAWAN. Sanggahan kuat menjawab inti dan pertanyaan lawan secara adil, menguji alasan dengan bukti atau contoh tandingan, dan menjelaskan dampaknya. Penolakan umum, distorsi dan pengulangan tanpa jawaban baru lemah.\nFokus peserta pada ronde ini — ${turnFocus(step, lang)}`
-    : `Compare with the LATEST OPPONENT TURN. A strong reply fairly answers the core objection and questions, tests reasoning with evidence or a counterexample and explains the consequence. Generic denial, distortion and repetition without a new answer are weak.\nSpeaker’s focus this round — ${turnFocus(step, lang)}`;
+  const label = id ? "Fokus peserta pada ronde ini" : "Speaker’s focus this round";
+  return `${rebuttalStandard[lang]}\n${label} — ${turnFocus(step, lang)}`;
+}
+
+function judgeRules(lang: Lang) {
+  const id = lang === "id";
+  return [
+    id
+      ? "Gunakan catatan sumber peserta untuk menilai dukungan atas klaim yang diucapkan. Jangan kurangi nilai karena sitasi tidak dibacakan. Catatan tidak masuk hitungan durasi dan tidak menggantikan penalaran yang seharusnya disampaikan."
+      : "Use the participant’s source notes to assess support for spoken claims. Do not penalize unspoken citations. Notes do not count towards speaking time and cannot replace reasoning missing from the speech.",
+    id
+      ? "Untuk bukti, periksa keterlacakan, relevansi temuan dan batas kesimpulan. Cocokkan klaim dengan kutipan yang tersedia. Bedakan data, tafsir, dan penalaran. Nilai rendah klaim faktual tanpa dasar atau kutipan yang menyimpang. Sumber yang belum terverifikasi belum tentu palsu. Gunakan standar bukti yang sesuai dengan topik."
+      : "For evidence, check traceability, relevance of findings and limits of the inference. Compare claims with available excerpts. Distinguish data, interpretation and reasoning. Mark down unsupported factual claims or misquotes. An unverified reference is not necessarily false. Match the evidence standard to the topic.",
+    id
+      ? "Berikan skor mentah bilangan bulat 0–100 untuk semua indikator, termasuk yang berbobot 0%. Aplikasi menghitung bobotnya. Skor 50 berarti biasa, 70 baik, 85 ke atas sangat kuat. Isi comment dengan 1–2 kalimat Bahasa Indonesia yang menunjuk klaim spesifik dan alasan penilaian. Balas hanya satu objek JSON valid mengikuti struktur ini."
+      : "Return raw integer scores from 0–100 for all criteria, including those weighted at 0%. The app applies the weights. Score 50 for average, 70 for good, 85+ for excellent. In comment, identify a specific claim and justify the score in 1–2 English sentences. Return only one valid JSON object in this shape.",
+  ];
 }
 
 export function judgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judge: Pick<Judge, "name">) {
@@ -156,15 +176,7 @@ export function judgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judge:
       ? `Kamu adalah ${judge.name}, juri debat netral. Nilai kualitas satu giliran hanya menurut indikator yang diberikan. Terapkan standar yang sama bagi kedua pihak terlepas dari posisi yang kamu setujui. Panjang pidato dan banyaknya nama sumber tidak memberi bonus.`
       : `You are ${judge.name}, a neutral debate judge. Score a single turn using only the given criteria. Apply the same standard to both sides regardless of your own position. Give no bonus for length or number of citations.`,
     dataRules[cfg.language],
-    id
-      ? "Gunakan catatan sumber peserta untuk menilai dukungan atas klaim yang diucapkan. Jangan kurangi nilai karena sitasi tidak dibacakan. Catatan tidak masuk hitungan durasi dan tidak menggantikan penalaran yang seharusnya disampaikan."
-      : "Use the participant’s source notes to assess support for spoken claims. Do not penalize unspoken citations. Notes do not count towards speaking time and cannot replace reasoning missing from the speech.",
-    id
-      ? "Untuk bukti, periksa keterlacakan, relevansi temuan dan batas kesimpulan. Cocokkan klaim dengan kutipan yang tersedia. Bedakan data, tafsir, dan penalaran. Nilai rendah klaim faktual tanpa dasar atau kutipan yang menyimpang. Sumber yang belum terverifikasi belum tentu palsu. Gunakan standar bukti yang sesuai dengan topik."
-      : "For evidence, check traceability, relevance of findings and limits of the inference. Compare claims with available excerpts. Distinguish data, interpretation and reasoning. Mark down unsupported factual claims or misquotes. An unverified reference is not necessarily false. Match the evidence standard to the topic.",
-    id
-      ? "Berikan skor mentah bilangan bulat 0–100 untuk semua indikator, termasuk yang berbobot 0%. Aplikasi menghitung bobotnya. Skor 50 berarti biasa, 70 baik, 85 ke atas sangat kuat. Isi comment dengan 1–2 kalimat Bahasa Indonesia yang menunjuk klaim spesifik dan alasan penilaian. Balas hanya satu objek JSON valid mengikuti struktur ini."
-      : "Return raw integer scores from 0–100 for all criteria, including those weighted at 0%. The app applies the weights. Score 50 for average, 70 for good, 85+ for excellent. In comment, identify a specific claim and justify the score in 1–2 English sentences. Return only one valid JSON object in this shape.",
+    ...judgeRules(cfg.language),
     example,
   ].join("\n\n");
   const prompt = [
@@ -187,4 +199,55 @@ export function fullManualDebaterPrompt(cfg: DebateConfig, prior: Turn[], step: 
 export function fullManualJudgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judgeName: string): string {
   const { system, prompt } = judgePrompt(cfg, prior, turn, { name: judgeName });
   return `${system}\n\n===\n\n${prompt}`;
+}
+
+/** One transcript and a separate, addressable rating for every speech by both sides. */
+export function fullManualBatchJudgePrompt(debate: Debate, judgeId: string): string {
+  const template = manualJudgeTemplate(debate, judgeId);
+  const { config: cfg, turns } = debate;
+  const lang = cfg.language;
+  const id = lang === "id";
+  const judge = cfg.judges.find((j) => j.id === judgeId)!;
+  const sources = sharedSources(cfg);
+  const criteria = cfg.criteria.map((c) => `- ${JSON.stringify(c.id)} — ${c.name} — ${c.description}`).join("\n");
+  const phases = turns.filter((t) => t.side === 0 && t.round <= 1).map((step) => {
+    const weights = phaseWeights(cfg.criteria, step.phase);
+    const label = step.phase === "rebuttal" ? (id ? "Sanggahan" : "Rebuttals") : phaseLabel(step, lang);
+    const rubric = weights ? cfg.criteria.map((c) => `${c.id} ${weights[c.id]}%`).join(", ")
+      : id ? "bobot sama" : "equal weights";
+    const guidance = step.phase === "rebuttal" ? rebuttalStandard[lang] : judgeFocus(step, lang);
+    return `${label} · ${timing(cfg, step)} · ${rubric}\n${guidance}`;
+  });
+  const transcript = turns.map((t, i) => {
+    // The schedule alternates sides after both openings.
+    const previous = i > 0 && t.phase !== "opening" ? turnCode(turns[i - 1]) : "";
+    const opponent = previous ? ` · ${id ? "GILIRAN TERAKHIR LAWAN" : "LATEST OPPONENT TURN"} = ${previous}` : "";
+    const label = `[${turnCode(t)} · ${phaseLabel(t, lang)} · ${t.side ? "B" : "A"} — ${cfg.debaters[t.side].name}${opponent}]`;
+    return `${label}\n${quotedSpeech(t, lang)}`;
+  });
+  const focus = turns.filter((t) => t.side === 0 && t.phase === "rebuttal").map((t) =>
+    `${phaseLabel(t, lang)} — ${turnFocus(t, lang)}`);
+  return [
+    id
+      ? `Kamu adalah ${judge.name}, juri debat netral. Nilai masing-masing dari ${turns.length} giliran secara terpisah. Terapkan standar yang sama pada kedua peserta terlepas dari posisi yang kamu setujui. Panjang pidato dan banyaknya nama sumber tidak memberi bonus.`
+      : `You are ${judge.name}, a neutral debate judge. Score each of the ${turns.length} turns separately. Apply the same standard to both sides regardless of your own position. Give no bonus for length or number of citations.`,
+    id
+      ? "Nilai sesuai urutan waktu. Untuk setiap giliran, gunakan hanya pidato dan catatan saat itu, bahan bersama serta giliran sebelumnya. Abaikan giliran berikutnya. Jangan mengubah nilai terdahulu berdasarkan jawaban belakangan. Nilai setiap sanggahan terhadap argumen yang sudah ada ketika disampaikan. Jangan memberi satu skor umum per peserta atau menentukan pemenang."
+      : "Score in chronological order. For each turn use only its speech and notes, shared material and earlier turns. Ignore later turns. Never revise an earlier rating based on later replies. Judge each rebuttal against the arguments available at that time. Do not average ratings by participant or pick a winner.",
+    `${id ? "Topik" : "Topic"} — ${cfg.topic}`,
+    cfg.debaters.map((d, i) => `${i ? "B" : "A"} — ${d.name} — ${d.stance}`).join("\n"),
+    `${id ? "Indikator penilaian" : "Scoring criteria"} (0–100)\n${criteria}`,
+    phases.join("\n\n"),
+    focus.length > 0 && [id ? "Fokus peserta tiap ronde" : "Speaker focus by round", ...focus].join("\n"),
+    dataRules[lang],
+    sources && (id ? "Bahan rujukan bersama (belum diverifikasi)" : "Shared source notes (unverified)") + "\n" + quote(sources),
+    id ? "=== TRANSKRIP BERURUTAN ===" : "=== TRANSCRIPT IN ORDER ===",
+    transcript.join("\n\n"),
+    id ? "=== PENILAIAN TIAP GILIRAN ===" : "=== PER-TURN RATINGS ===",
+    ...judgeRules(lang),
+    id
+      ? "Pertahankan version, judgeId dan setiap turnId persis seperti templat. Isi setiap giliran tepat sekali. Ganti semua null dengan nilai indikator dan isi setiap comment dengan alasan khusus untuk giliran itu. Kembalikan JSON lengkap tanpa Markdown atau teks tambahan."
+      : "Keep version, judgeId and every turnId exactly as given. Include each turn exactly once. Replace every null with a score and fill each comment with reasons specific to that turn. Return complete JSON without Markdown or extra text.",
+    JSON.stringify(template),
+  ].filter(Boolean).join("\n\n");
 }

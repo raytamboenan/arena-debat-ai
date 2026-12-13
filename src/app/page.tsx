@@ -172,8 +172,7 @@ export default function SetupPage() {
               </div>
               <h2 className="mode-card__title">Debat Manual (Copy-Paste Prompt)</h2>
               <p className="mode-card__desc">
-                Sistem otomatis menyusun prompt siap salin untuk setiap babak debater dan setiap juri. Kamu tinggal{" "}
-                <i>copy-paste</i> ke AI mana pun yang kamu buka di browser, lalu tempel hasilnya ke arena.
+                Selesaikan semua giliran bersama AI pilihanmu. Setelah penutup, setiap juri mendapat satu prompt berisi transkrip lengkap.
               </p>
               <ol className="mode-steps">
                 <li>
@@ -186,7 +185,7 @@ export default function SetupPage() {
                 </li>
                 <li>
                   <b>03</b>
-                  <span>Salin prompt juri (5 indikator) atau isi skor 0–100 langsung di papan skor.</span>
+                  <span>Tempel satu jawaban per juri. Arena menempatkan skor dan komentar di tiap giliran.</span>
                 </li>
               </ol>
             </div>
@@ -373,7 +372,7 @@ export default function SetupPage() {
           </h1>
           <p className="lede">
             {isManual
-              ? "Tentukan topik, dua posisi debater, dan daftar juri. Di arena nanti, prompt untuk tiap giliran dan tiap juri siap disalin satu klik."
+              ? "Tentukan topik, posisi kedua peserta dan daftar juri. Setelah debat selesai, salin satu prompt untuk setiap juri."
               : "Pasangkan AI kustom milikmu ke masing-masing debater dan juri, lalu biarkan seluruh babak & penilaian berjalan otomatis."}
           </p>
         </div>
@@ -630,7 +629,7 @@ export default function SetupPage() {
                 <h2 className="h3">Panel juri ({cfg.judges.length})</h2>
                 <p className="hint" style={{ margin: "4px 0 0" }}>
                   {isManual
-                    ? "Tambahkan nama juri sesuai AI yang ingin kamu pakai menilai (bebas 1 sampai 8 juri)."
+                    ? "Pilih 1 sampai 8 juri. Setiap juri menilai pembukaan, seluruh sanggahan dan penutup dalam satu jawaban."
                     : "Pilih koneksi AI kustom untuk masing-masing juri. Tiap juri menilai semua indikator secara independen."}
                 </p>
               </div>

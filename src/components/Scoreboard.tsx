@@ -23,7 +23,7 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
     Number.isFinite(x) && Number.isFinite(y) && x !== y && (side === "a" ? x > y : y > x) ? `win-${side}` : "";
 
   return (
-    <aside className="scoreboard" aria-label="Papan skor">
+    <aside id="debate-scoreboard" className="scoreboard" aria-label="Papan skor">
       <section className="card sb-main">
         <div className="row score-heading" role="status">
           <span className="eyebrow">{finished ? "Skor Akhir" : "Skor Sementara"}</span>
@@ -52,8 +52,9 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
         </div>
         {!finished && (
           <p className="score-info">
-            {progress.completeTurns} dari {progress.totalTurns} giliran sudah dinilai semua juri.
-            Hanya giliran lengkap yang dihitung.
+            {config.mode === "manual" && debate.turns.length < progress.totalTurns
+              ? "Penilaian dibuka setelah kedua peserta menyampaikan penutup. Setiap juri menilai semua giliran sekaligus."
+              : `${progress.completeTurns} dari ${progress.totalTurns} giliran sudah dinilai semua juri. Hanya giliran lengkap yang dihitung.`}
           </p>
         )}
         {finished && (

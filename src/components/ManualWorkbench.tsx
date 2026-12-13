@@ -209,10 +209,10 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
 
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="hint">
-          Setelah disimpan, kamu bisa langsung menilai giliran ini dengan prompt juri atau lanjut ke giliran berikutnya.
+          Setelah kedua penutup tersimpan, cukup salin satu prompt dan tempel satu jawaban untuk tiap juri.
         </span>
         <button id="btn-submit-manual-turn" type="button" className="btn btn--primary" style={{ padding: "11px 20px" }} onClick={handleSave}>
-          <IconPlay size={14} /> Simpan Argumen Giliran Ini
+          <IconPlay size={14} /> {stepIndex + 1 === totalSteps ? "Simpan & lanjut ke penilaian" : "Simpan argumen"}
         </button>
       </div>
     </section>

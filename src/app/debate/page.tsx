@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import ManualJudgePanel from "@/components/ManualJudgePanel";
 import ManualWorkbench from "@/components/ManualWorkbench";
 import Scoreboard from "@/components/Scoreboard";
 import ScriptDownloads from "@/components/ScriptDownloads";
@@ -10,8 +11,9 @@ import TurnCard from "@/components/TurnCard";
 import { IconDownload, IconPlay, IconStop } from "@/components/icons";
 import { buildSchedule, phaseLabel, sharedSources, timingSummary } from "@/lib/debate";
 import { exportJSON, exportMarkdown } from "@/lib/export";
+import { canJudgeManual } from "@/lib/manualScoring";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
-import { needsReassessment } from "@/lib/revisions";
+import { argumentRevisionCount } from "@/lib/revisions";
 import { scoringProgress } from "@/lib/scoring";
 import { getDebate } from "@/lib/storage";
 import { useQueueStatus } from "@/lib/rateLimitQueue";
@@ -32,12 +34,12 @@ function ArenaView({ initial }: { initial: Debate }) {
     submitManualTurn,
     editTurn,
     setManualJudgement,
+    applyManualJudgeBatch,
     changeDebaterEndpoint,
   } = useDebateRunner(initial);
   const startedRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
-  const [newestManualTurnId, setNewestManualTurnId] = useState<string | null>(null);
 
   const { config } = debate;
   const isManual = config.mode === "manual";
@@ -80,6 +82,7 @@ function ArenaView({ initial }: { initial: Debate }) {
   const paused = !isManual && !running && !judging && !progress.complete;
   const waitingForScores = doneCount === schedule.length && !progress.complete;
   const next = schedule[debate.turns.length];
+  const manualReady = canJudgeManual(debate);
 
   let statusTag = <span className="tag tag--ok">Selesai</span>;
   if (isManual) {
@@ -122,6 +125,11 @@ function ArenaView({ initial }: { initial: Debate }) {
             <h1 className="arena-title">{config.topic}</h1>
           </div>
           <div className="row">
+            {manualReady && (
+              <a className={progress.complete ? "btn" : "btn btn--primary"} href="#manual-judging">
+                {progress.complete ? "Tinjau penilaian" : "Penilaian akhir"}
+              </a>
+            )}
             {!isManual && running && (
               <button id="btn-stop" type="button" className="btn" onClick={stop}>
                 <IconStop size={14} /> Hentikan
@@ -203,14 +211,13 @@ function ArenaView({ initial }: { initial: Debate }) {
 
           {debate.turns.map((t, idx) => (
             <TurnCard
-              key={`${t.id}-${t.revisions?.filter((r) => r.kind === "argument").length ?? 0}`}
+              key={`${t.id}-${argumentRevisionCount(t)}`}
               turn={t}
               prior={debate.turns.slice(0, idx).filter((x) => x.status === "done")}
               config={config}
-              defaultOpen={isManual && (t.id === newestManualTurnId || needsReassessment(t, config))}
               onRetryJudge={retryJudge}
               onEditTurn={!running && !judging ? editTurn : undefined}
-              onSaveManualJudge={isManual ? setManualJudgement : undefined}
+              onSaveManualJudge={manualReady ? setManualJudgement : undefined}
               canRetry={!running && !judging}
             />
           ))}
@@ -225,13 +232,22 @@ function ArenaView({ initial }: { initial: Debate }) {
               stepIndex={debate.turns.length}
               totalSteps={schedule.length}
               onSubmitTurn={(speech) => {
-                const createdId = submitManualTurn(speech);
-                if (createdId) setNewestManualTurnId(createdId);
+                if (submitManualTurn(speech) && debate.turns.length + 1 === schedule.length) {
+                  requestAnimationFrame(() => document.getElementById("manual-judging")?.scrollIntoView({ block: "start" }));
+                }
               }}
             />
           )}
 
-          {waitingForScores && !running && !judging && (
+          {manualReady && (
+            <ManualJudgePanel
+              key={debate.turns.map(argumentRevisionCount).join("-")}
+              debate={debate}
+              onApply={applyManualJudgeBatch}
+            />
+          )}
+
+          {!isManual && waitingForScores && !running && !judging && (
             <div className="card card__body">
               <b>Masih ada {progress.expected - progress.received} penilaian yang belum lengkap.</b>
               <p className="muted" style={{ margin: "4px 0 12px" }}>

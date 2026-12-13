@@ -18,6 +18,10 @@ export function reviseArgument(turn: Turn, value: Speech | string, at = Date.now
   };
 }
 
+export function argumentRevisionCount(turn: Turn) {
+  return turn.revisions?.filter((r) => r.kind === "argument").length ?? 0;
+}
+
 export function needsReassessment(turn: Turn, cfg: DebateConfig) {
   return !!turn.revisions?.some((r) => r.kind === "argument") &&
     validJudgements(turn, cfg).length < cfg.judges.length;

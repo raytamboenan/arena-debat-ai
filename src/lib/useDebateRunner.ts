@@ -8,6 +8,7 @@ import {
   streamDebaterTurn,
 } from "./clientLlm";
 import { buildSchedule, uid } from "./debate";
+import { applyManualBatch, canJudgeManual } from "./manualScoring";
 import { toSnapshot } from "./providers";
 import { recordJudgement, reviseArgument } from "./revisions";
 import { reconcileResult, validJudgements } from "./scoring";
@@ -227,10 +228,17 @@ export function useDebateRunner(initial: Debate) {
   const setManualJudgement = useCallback(
     (turnId: string, score: JudgeScore) => {
       const cfg = ref.current.config;
-      if (cfg.mode !== "manual") return;
+      if (!canJudgeManual(ref.current)) return;
       patchTurn(turnId, (t) => recordJudgement(t, score, cfg), true);
     },
     [patchTurn],
+  );
+
+  const applyManualJudgeBatch = useCallback(
+    (judgeId: string, raw: string, replace: boolean) => {
+      update((d) => applyManualBatch(d, judgeId, raw, replace), true);
+    },
+    [update],
   );
 
   const changeDebaterEndpoint = useCallback(
@@ -262,6 +270,7 @@ export function useDebateRunner(initial: Debate) {
     submitManualTurn,
     editTurn,
     setManualJudgement,
+    applyManualJudgeBatch,
     changeDebaterEndpoint,
   };
 }
