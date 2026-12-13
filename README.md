@@ -15,6 +15,14 @@ Proyek ini dikemas sebagai **Static Web App (`output: "export"`)** sehingga dapa
 3. **5 Indikator Penilaian Juri (0–100)**
    - *Logika & Penalaran*, *Bukti & Fakta*, *Ketajaman Sanggahan*, *Kejelasan & Fokus*, serta *Daya Persuasi & Etika*.
 
+## Jika jawaban API lama muncul
+
+**Tes Koneksi** meminta jawaban singkat selama maksimal 30 detik. Saat debat, Arena menunggu hingga 180 detik sejak permintaan peserta atau juri keluar dari antrean. Status **Terhubung** berarti server sudah merespons, meski isi jawaban masih diproses.
+
+Untuk respons bertahap, waktu tunggu 180 detik dimulai lagi ketika ada teks atau penalaran baru. Sinyal koneksi saja tidak memperpanjang waktu tunggu. Jika waktu habis, Arena menghentikan permintaan itu tanpa otomatis mengirim ulang. Jika server menutup aliran tanpa teks, Arena masih bisa mencoba sekali dalam mode respons utuh.
+
+Gunakan **Hentikan** untuk menjeda. **Lanjutkan** mengulang giliran yang belum selesai dan mempertahankan giliran yang sudah tersimpan. Jika hanya skor yang belum lengkap, pilih **Lengkapi penilaian**.
+
 ## Sanggahan dan rujukan
 
 Debat baru menyediakan 2 menit per sanggahan (sekitar 260–330 kata). Di **Format debat**, pilih 1, 2, atau 3 menit dan buka **Fokus tiap ronde sanggahan** untuk melihat tugas peserta. Pembukaan dan penutup masing-masing 1 menit. Debat yang sudah tersimpan mempertahankan durasi lamanya.
