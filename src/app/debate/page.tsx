@@ -7,7 +7,7 @@ import ManualWorkbench from "@/components/ManualWorkbench";
 import Scoreboard from "@/components/Scoreboard";
 import TurnCard from "@/components/TurnCard";
 import { IconDownload, IconPlay, IconStop } from "@/components/icons";
-import { buildSchedule, phaseLabel } from "@/lib/debate";
+import { buildSchedule, phaseLabel, sharedSources, timingSummary } from "@/lib/debate";
 import { exportJSON, exportMarkdown } from "@/lib/export";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
 import { needsReassessment } from "@/lib/revisions";
@@ -71,6 +71,7 @@ function ArenaView({ initial }: { initial: Debate }) {
   }, [lastLen, turnCount, running]);
 
   const schedule = buildSchedule(config);
+  const sources = sharedSources(config);
   const doneTurns = debate.turns.filter((t) => t.status === "done");
   const doneCount = doneTurns.length;
   const judging = debate.turns.some((t) => t.judging);
@@ -103,7 +104,7 @@ function ArenaView({ initial }: { initial: Debate }) {
             <div className="row" style={{ gap: 8 }}>
               {statusTag}
               <span className="tag">{config.language === "id" ? "Bahasa Indonesia" : "English"}</span>
-              <span className="tag mono">⏱ 01:00 / giliran</span>
+              <span className="tag mono">⏱ {timingSummary(config, "id")}</span>
               <span className="tag mono">
                 {doneCount}/{schedule.length} giliran
               </span>
@@ -154,6 +155,12 @@ function ArenaView({ initial }: { initial: Debate }) {
 
       <div className="arena">
         <section className="timeline" aria-label="Transkrip debat">
+          {sources && (
+            <details className="card disclosure">
+              <summary>Rujukan bersama <span className="hint">Bahan dari pengguna</span></summary>
+              <div className="card__body" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{sources}</div>
+            </details>
+          )}
           {!isManual && paused && !waitingForScores && ai.endpoints.length > 0 && (
             <div className="card card__body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div className="row" style={{ justifyContent: "space-between" }}>

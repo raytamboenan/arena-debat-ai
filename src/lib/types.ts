@@ -58,10 +58,13 @@ export interface Criterion {
 export interface DebateConfig {
   mode: DebateMode;
   topic: string;
+  /** User-supplied material is scoped to the topic it was entered for. */
+  sources?: { topic: string; text: string };
   language: Lang;
   rounds: number;
-  /** Speaking time allotment per turn in seconds (default: 60 = 1 minute). */
+  /** Base duration in seconds, also used for rebuttals in older debates. */
   speakingSeconds?: number;
+  rebuttalSeconds?: number;
   /** Legacy word limit field kept for backward compatibility with older saved debates. */
   wordLimit: number;
   debaters: [Debater, Debater];

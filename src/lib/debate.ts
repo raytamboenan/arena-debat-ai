@@ -8,6 +8,7 @@ import type {
   Debater,
   Judge,
   Lang,
+  Phase,
   ScheduleStep,
 } from "./types";
 
@@ -197,7 +198,34 @@ export function applyPreset(cfg: DebateConfig, preset: Preset): DebateConfig {
 }
 
 export const SPEAKING_SECONDS_PER_TURN = 60;
+export const DEFAULT_REBUTTAL_SECONDS = 120;
+export const REBUTTAL_DURATIONS = [60, 120, 180];
 export const SPEAKING_WORDS_TARGET = 155;
+
+export function turnSeconds(cfg: DebateConfig, phase: Phase): number {
+  if (phase === "rebuttal" && cfg.rebuttalSeconds && REBUTTAL_DURATIONS.includes(cfg.rebuttalSeconds)) {
+    return cfg.rebuttalSeconds;
+  }
+  return cfg.speakingSeconds && Number.isSafeInteger(cfg.speakingSeconds) && cfg.speakingSeconds > 0
+    ? cfg.speakingSeconds : SPEAKING_SECONDS_PER_TURN;
+}
+
+export function wordRange(seconds: number) {
+  return `${Math.round(130 * seconds / 60)}–${Math.round(165 * seconds / 60)}`;
+}
+
+export function timingSummary(cfg: DebateConfig, lang: Lang) {
+  const base = formatClock(turnSeconds(cfg, "opening"));
+  const reply = formatClock(turnSeconds(cfg, "rebuttal"));
+  if (!cfg.rounds || base === reply) return `${base} / ${lang === "id" ? "giliran" : "turn"}`;
+  return lang === "id" ? `Sanggahan ${reply} · Lainnya ${base}` : `Rebuttals ${reply} · Other turns ${base}`;
+}
+
+export function sharedSources(cfg: DebateConfig): string {
+  const notes = cfg.sources;
+  if (typeof notes?.text !== "string" || notes.topic !== cfg.topic.trim()) return "";
+  return notes.text.trim();
+}
 
 export function defaultConfig(mode: DebateMode = "manual", lang: Lang = "id", endpoints: CustomEndpoint[] = []): DebateConfig {
   const p = PRESETS[0];
@@ -226,6 +254,7 @@ export function defaultConfig(mode: DebateMode = "manual", lang: Lang = "id", en
       language: lang,
       rounds: 2,
       speakingSeconds: SPEAKING_SECONDS_PER_TURN,
+      rebuttalSeconds: DEFAULT_REBUTTAL_SECONDS,
       wordLimit: SPEAKING_WORDS_TARGET,
       debaters: [a, b],
       judges: defaultJudges(mode, endpoints),
@@ -237,6 +266,7 @@ export function defaultConfig(mode: DebateMode = "manual", lang: Lang = "id", en
 
 export function createDebate(cfg: DebateConfig, endpoints: CustomEndpoint[] = []): Debate {
   const now = Date.now();
+  const sources = sharedSources(cfg);
   const findEp = (id?: string) => endpoints.find((e) => e.id === id);
   const criteria = cfg.criteria.map((c) => ({ ...c, id: c.id || uid("c_") }));
   const debaters = cfg.debaters.map((d) =>
@@ -256,6 +286,7 @@ export function createDebate(cfg: DebateConfig, endpoints: CustomEndpoint[] = []
     config: {
       ...cfg,
       topic: cfg.topic.trim(),
+      sources: sources ? { topic: cfg.topic.trim(), text: sources } : undefined,
       speakingSeconds: cfg.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN,
       wordLimit: SPEAKING_WORDS_TARGET,
       criteria,

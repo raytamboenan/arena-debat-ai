@@ -8,7 +8,7 @@ import {
   estimateSpeakingSeconds,
   formatClock,
   phaseLabel,
-  SPEAKING_SECONDS_PER_TURN,
+  turnSeconds,
 } from "@/lib/debate";
 import { fullManualJudgePrompt } from "@/lib/prompts";
 import { participantSubtitle } from "@/lib/providers";
@@ -79,7 +79,7 @@ export default function TurnCard({
   const speaking = streaming && Boolean(turn.content);
   const doneJudges = turn.judgements.length;
   const showFoot = turn.status === "done" && config.judges.length > 0;
-  const allotSec = config.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN;
+  const allotSec = turnSeconds(config, turn.phase);
 
   const [elapsedSec, setElapsedSec] = useState(0);
   useEffect(() => {
@@ -228,7 +228,7 @@ export default function TurnCard({
           <div className="next-up" style={{ padding: 0 }}>
             <span className="spinner" />{" "}
             <span>
-              {turn.statusNote || (turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen 1 menit…")}
+              {turn.statusNote || (turn.queued ? "Menunggu giliran antrian API…" : "Menyusun argumen…")}
               {elapsedSec > 0 ? <span className="mono faint"> ({elapsedSec} dtk)</span> : null}
             </span>
           </div>

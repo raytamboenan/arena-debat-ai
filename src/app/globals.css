@@ -2018,7 +2018,7 @@ details.disclosure[open] > summary .chev {
 }
 
 /* ---------------------------------------------------------------- */
-/* 1-Minute Speaking Time Rule & Live Podium Timer                   */
+/* Speaking time by phase and live podium timer                     */
 /* ---------------------------------------------------------------- */
 
 .time-rule-box {
@@ -2031,6 +2031,26 @@ details.disclosure[open] > summary .chev {
     radial-gradient(120% 120% at 0% 0%, var(--gold-soft), transparent 70%),
     hsl(30 8% 7.5%);
   border: 1px solid hsl(42 60% 50% / 0.3);
+}
+
+.round-guide {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.round-guide summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+
+.round-guide ol {
+  padding-left: 18px;
+  margin: 8px 0 0;
+}
+
+.round-guide li + li {
+  margin-top: 8px;
 }
 
 .podium-timer {

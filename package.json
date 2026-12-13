@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "node scripts/serve-static.mjs",
     "lint": "eslint",
+    "test": "npm run test:scoring && npm run test:prompts",
+    "test:prompts": "tsc tests/prompts.test.ts --outDir build/prompts --strict --skipLibCheck --target es2022 --module commonjs && node --test build/prompts/tests/prompts.test.js",
     "test:scoring": "tsc tests/scoring.test.ts --outDir build/scoring --strict --skipLibCheck --target es2022 --module commonjs && node --test build/scoring/tests/scoring.test.js"
   },
   "dependencies": {

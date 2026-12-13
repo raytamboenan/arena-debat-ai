@@ -831,8 +831,8 @@ export async function finishCutOffSpeech(
 
     const isId = config.language === "id";
     const system = isId
-      ? `Kamu adalah "${debater.name}" yang sedang berbicara dalam debat formal tentang "${config.topic}". Kalimat terakhirmu terpotong secara teknis. Tugasmu HANYA melanjutkan tepat dari kata terakhir yang terpotong hingga kalimat tersebut selesai secara utuh (ditambah maksimal 1 kalimat penutup singkat). JANGAN mengulang teks yang sudah ada dan JANGAN memberi komentar meta.`
-      : `You are "${debater.name}" speaking in a formal debate on "${config.topic}". Your final sentence was cut off mid-stream. Continue ONLY from the exact cut-off point to finish that sentence cleanly (plus at most 1 brief closing sentence). Do NOT repeat existing text and do NOT add meta commentary.`;
+      ? `Kamu adalah "${debater.name}" yang sedang berbicara dalam debat formal tentang "${config.topic}". Kalimat terakhirmu terpotong secara teknis. Tugasmu HANYA melanjutkan tepat dari kata terakhir yang terpotong hingga kalimat tersebut selesai secara utuh (ditambah maksimal 1 kalimat penutup singkat). JANGAN mengulang teks yang sudah ada dan JANGAN memberi komentar meta. Jangan tambahkan fakta, angka atau rujukan baru.`
+      : `You are "${debater.name}" speaking in a formal debate on "${config.topic}". Your final sentence was cut off mid-stream. Continue ONLY from the exact cut-off point to finish that sentence cleanly (plus at most 1 brief closing sentence). Do NOT repeat existing text and do NOT add meta commentary. Do not introduce new facts, figures or references.`;
 
     const tailContext = base.slice(-500);
     const prompt = isId

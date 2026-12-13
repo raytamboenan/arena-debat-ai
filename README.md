@@ -15,6 +15,16 @@ Proyek ini dikemas sebagai **Static Web App (`output: "export"`)** sehingga dapa
 3. **5 Indikator Penilaian Juri (0–100)**
    - *Logika & Penalaran*, *Bukti & Fakta*, *Ketajaman Sanggahan*, *Kejelasan & Fokus*, serta *Daya Persuasi & Etika*.
 
+## Sanggahan dan rujukan
+
+Debat baru menyediakan 2 menit per sanggahan (sekitar 260–330 kata). Di **Format debat**, pilih 1, 2, atau 3 menit dan buka **Fokus tiap ronde sanggahan** untuk melihat tugas peserta. Pembukaan dan penutup masing-masing 1 menit. Debat yang sudah tersimpan mempertahankan durasi lamanya.
+
+Peserta menanggapi klaim terkuat dari giliran terakhir lawan. Hingga enam ronde tersedia untuk menguji klaim utama, kualitas bukti, premis tersembunyi, keberatan terbuka, penjelasan alternatif, dan batas posisi sendiri. Ronde sanggahan terakhir selalu meminta penyelesaian sengketa utama, berapa pun jumlah ronde yang dipilih.
+
+Di **Rujukan bersama**, tempel identitas sumber, temuan atau kutipan, dan konteksnya. Kedua peserta dan juri menerima bahan yang sama. Rujukan disimpan dalam draf dan riwayat serta ikut diekspor. Saat topik berubah, tinjau kembali rujukan sebelum menggunakannya untuk topik baru.
+
+Mode manual dan API menggunakan instruksi yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
+
 ---
 
 ## Cara Deploy Agar Bisa Diakses di Mana Saja
@@ -45,6 +55,7 @@ Dilengkapi konfigurasi [`wrangler.toml`](./wrangler.toml) dan Cloudflare Pages F
 
 ```bash
 npm install
+npm test
 npm run dev
 ```
 

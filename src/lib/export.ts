@@ -1,4 +1,4 @@
-import { phaseLabel } from "./debate";
+import { phaseLabel, sharedSources, timingSummary } from "./debate";
 import { fmt, scoringProgress, sideStats, turnScore } from "./scoring";
 import { participantSubtitle } from "./providers";
 import type { Debate } from "./types";
@@ -52,7 +52,7 @@ export function toMarkdown(debate: Debate) {
 
   lines.push(`# ${config.topic}`, "");
   lines.push(
-    `_${modeLabel} · ${id ? "Waktu bicara 1 menit / giliran" : "1-minute speaking time / turn"} · ${new Date(debate.createdAt).toLocaleString(id ? "id-ID" : "en-US")}_`,
+    `_${modeLabel} · ${timingSummary(config, config.language)} · ${new Date(debate.createdAt).toLocaleString(id ? "id-ID" : "en-US")}_`,
     "",
   );
   lines.push(`| | ${a.name} | ${b.name} |`, "|---|---|---|");
@@ -78,6 +78,11 @@ export function toMarkdown(debate: Debate) {
   }
   lines.push("");
 
+  const sources = sharedSources(config);
+  if (sources) {
+    lines.push(`## ${id ? "Rujukan bersama dari pengguna" : "User-supplied source notes"}`, "");
+    lines.push(...sources.split(/\r?\n/).map((line) => `> ${line}`), "");
+  }
   lines.push(`## ${id ? "Transkrip" : "Transcript"}`, "");
   for (const t of debate.turns) {
     if (t.status !== "done") continue;

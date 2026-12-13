@@ -22,13 +22,18 @@ import {
   createDebate,
   defaultConfig,
   defaultCriteria,
+  DEFAULT_REBUTTAL_SECONDS,
   isDefaultCriteria,
   PRESETS,
+  REBUTTAL_DURATIONS,
   SPEAKING_SECONDS_PER_TURN,
   SPEAKING_WORDS_TARGET,
+  turnSeconds,
   uid,
+  wordRange,
 } from "@/lib/debate";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
+import { turnFocus } from "@/lib/prompts";
 import { phaseWeights } from "@/lib/scoring";
 import { getDraft, saveDebate, setDraft } from "@/lib/storage";
 import { useEndpoints } from "@/lib/useKeyStatus";
@@ -70,6 +75,7 @@ export default function SetupPage() {
         ...saved,
         mode,
         speakingSeconds: SPEAKING_SECONDS_PER_TURN,
+        rebuttalSeconds: saved.rebuttalSeconds ?? DEFAULT_REBUTTAL_SECONDS,
         wordLimit: SPEAKING_WORDS_TARGET,
       };
       // Ensure API draft binds to available custom endpoints if previously empty
@@ -299,7 +305,13 @@ export default function SetupPage() {
   const opening = phaseWeights(cfg.criteria, "opening");
   const rebuttal = phaseWeights(cfg.criteria, "rebuttal");
   const closing = phaseWeights(cfg.criteria, "closing");
-  const totalTurns = buildSchedule(cfg).length;
+  const schedule = buildSchedule(cfg);
+  const totalTurns = schedule.length;
+  const totalMinutes = schedule.reduce((s, step) => s + turnSeconds(cfg, step.phase), 0) / 60;
+  const replyTime = turnSeconds(cfg, "rebuttal");
+  const sourceText = cfg.sources?.text ?? "";
+  const setSources = (text: string) => set({ sources: text ? { topic: cfg.topic.trim(), text } : undefined });
+  const hasDemo = !isManual && [...cfg.debaters, ...cfg.judges].some((p) => p.endpointId === DEMO_ENDPOINT_ID);
   const totalCalls = totalTurns * (1 + cfg.judges.length);
 
   return (
@@ -461,6 +473,31 @@ export default function SetupPage() {
                   }
                 }}
               />
+
+              <div className="field" style={{ marginTop: 16 }}>
+                <label htmlFor="shared-sources">Rujukan bersama (opsional)</label>
+                <textarea
+                  id="shared-sources"
+                  className="textarea"
+                  rows={3}
+                  maxLength={4000}
+                  value={sourceText}
+                  onChange={(e) => setSources(e.target.value)}
+                  aria-describedby="sources-hint"
+                  placeholder="Tempel nama penulis atau lembaga, tahun, temuan studi atau kutipan teks beserta konteksnya…"
+                />
+                <span className="hint" id="sources-hint">
+                  Bahan ini disertakan dalam prompt kedua peserta, prompt juri, dan ekspor debat. Aplikasi tidak membuka tautan atau memverifikasi sumber secara otomatis.
+                </span>
+                {sourceText.trim() && cfg.sources?.topic !== cfg.topic.trim() && (
+                  <div className="warn-box" role="status">
+                    Topik berubah. Rujukan lama tidak akan disertakan sampai kamu memperbaruinya atau memilih untuk menggunakannya lagi.
+                    <button type="button" className="btn btn--sm" onClick={() => setSources(sourceText)}>
+                      Gunakan untuk topik ini
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </section>
 
@@ -779,17 +816,35 @@ export default function SetupPage() {
                 </button>
               </div>
             </div>
-            <div className="field">
-              <span className="label">Waktu bicara per peserta</span>
-              <div className="time-rule-box" id="speaking-time-rule">
-                <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-                  <b style={{ fontSize: 14.5 }}>1 Menit / giliran</b>
-                  <span className="tag tag--gold mono">⏱ 01:00 (60 dtk)</span>
-                </div>
-                <span className="hint" style={{ lineHeight: 1.45 }}>
-                  Setiap peserta mendapat waktu 1 menit untuk memberi jawaban, pembukaan, sanggahan, maupun penutup secara utuh tanpa terpotong.
-                </span>
-              </div>
+            <div className="field time-rule-box" id="speaking-time-rule">
+              {cfg.rounds > 0 && (
+                <>
+                  <label htmlFor="rebuttal-duration">Durasi sanggahan per peserta</label>
+                  <select
+                    id="rebuttal-duration"
+                    className="select"
+                    value={replyTime}
+                    onChange={(e) => set({ rebuttalSeconds: Number(e.target.value) })}
+                  >
+                    {REBUTTAL_DURATIONS.map((sec) => (
+                      <option key={sec} value={sec}>{sec / 60} menit · {wordRange(sec)} kata</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              <span className="hint" style={{ lineHeight: 1.45 }}>
+                Pembukaan dan penutup masing-masing {SPEAKING_SECONDS_PER_TURN / 60} menit per peserta.
+              </span>
+              {cfg.rounds > 0 && (
+                <details className="round-guide">
+                  <summary>Fokus tiap ronde sanggahan</summary>
+                  <ol>
+                    {schedule.filter((s) => s.phase === "rebuttal" && s.side === 0).map((step) => (
+                      <li key={step.round}>{turnFocus(step, cfg.language)}</li>
+                    ))}
+                  </ol>
+                </details>
+              )}
             </div>
 
             <hr className="divider" style={{ margin: "4px 0" }} />
@@ -800,12 +855,12 @@ export default function SetupPage() {
                 <span>{isManual ? "Manual (Copy-Paste)" : "Otomatis (Custom API)"}</span>
               </li>
               <li>
-                <span>Waktu bicara</span>
-                <span className="mono">1 menit / giliran</span>
+                <span>Total waktu bicara</span>
+                <span className="mono">{totalMinutes} menit</span>
               </li>
               <li>
                 <span>Alur</span>
-                <span>Pembukaan → {cfg.rounds}× sanggahan → penutup</span>
+                <span>Pembukaan → {cfg.rounds > 0 && `${cfg.rounds}× sanggahan → `}penutup</span>
               </li>
               <li>
                 <span>Total giliran</span>
@@ -824,6 +879,12 @@ export default function SetupPage() {
                 </li>
               )}
             </ul>
+
+            {hasDemo && (
+              <div className="hint" role="status">
+                Simulasi Demo memakai contoh teks dan skor acak. Pilih AI kustom atau mode manual untuk menguji kualitas sanggahan dan rujukan.
+              </div>
+            )}
 
             {!isManual && ai.loaded && missingAssignments.length > 0 && (
               <div className="warn-box" role="alert">

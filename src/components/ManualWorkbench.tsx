@@ -7,9 +7,10 @@ import {
   estimateSpeakingSeconds,
   formatClock,
   phaseLabel,
-  SPEAKING_SECONDS_PER_TURN,
+  turnSeconds,
+  wordRange,
 } from "@/lib/debate";
-import { fullManualDebaterPrompt } from "@/lib/prompts";
+import { fullManualDebaterPrompt, turnFocus } from "@/lib/prompts";
 import type { DebateConfig, ScheduleStep, Turn } from "@/lib/types";
 
 export async function copyToClipboard(text: string): Promise<boolean> {
@@ -47,7 +48,7 @@ interface Props {
 }
 
 export default function ManualWorkbench({ config, prior, step, stepIndex, totalSteps, onSubmitTurn }: Props) {
-  const allotSec = config.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN;
+  const allotSec = turnSeconds(config, step.phase);
   const [reply, setReply] = useState("");
   const [copied, setCopied] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
@@ -131,14 +132,14 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
             }}
           >
             {timerRunning ? <IconStop size={12} /> : <IconPlay size={12} />}
-            {timerRunning ? "Jeda" : timerRemain < allotSec && timerRemain > 0 ? "Lanjut" : "Timer 1 Menit"}
+            {timerRunning ? "Jeda" : timerRemain < allotSec && timerRemain > 0 ? "Lanjut" : "Mulai timer"}
           </button>
           {timerRemain < allotSec && (
             <button
               id="btn-manual-timer-reset"
               type="button"
               className="btn btn--sm btn--ghost"
-              aria-label="Reset timer 1 menit"
+              aria-label="Atur ulang timer"
               onClick={() => {
                 setTimerRunning(false);
                 setTimerRemain(allotSec);
@@ -152,7 +153,8 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
 
       {/* Step 1: Copy prompt */}
       <div className="field">
-        <span className="label">Langkah 1 — Salin prompt giliran ini (format waktu bicara 1 menit)</span>
+        <span className="label">Langkah 1 — Salin prompt giliran ini ({wordRange(allotSec)} kata)</span>
+        <span className="hint">{turnFocus(step, config.language)}</span>
         <div className="row">
           <button id="btn-copy-debater-prompt" type="button" className="btn" onClick={handleCopy}>
             {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
@@ -183,7 +185,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
           id="manual-turn-input"
           className="textarea"
           rows={5}
-          placeholder={`Tempel hasil argumen ${phaseLabel(step, config.language).toLowerCase()} (jatah bicara 1 menit) dari ${debater.name} di sini…`}
+          placeholder={`Tempel hasil ${phaseLabel(step, config.language).toLowerCase()} dari ${debater.name} di sini…`}
           value={reply}
           onChange={(e) => setReply(e.target.value)}
         />
