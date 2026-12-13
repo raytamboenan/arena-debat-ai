@@ -1,4 +1,5 @@
 import { fmt } from "@/lib/scoring";
+import { speechOf } from "@/lib/speech";
 import type { DebateConfig, JudgeScore, Turn } from "@/lib/types";
 
 function VoteSnapshot({ config, vote }: { config: DebateConfig; vote: JudgeScore }) {
@@ -22,24 +23,26 @@ export default function RevisionHistory({ turn, config }: { turn: Turn; config: 
 
   // The next argument snapshot holds the text after the previous edit. Store each speech only once.
   const items = [];
-  let nextText = turn.content;
+  let nextSpeech = speechOf(turn);
   for (let i = revisions.length - 1; i >= 0; i--) {
     const entry = revisions[i];
-    const currentText = nextText;
-    if (entry.kind === "argument") nextText = entry.content;
+    const after = nextSpeech;
+    if (entry.kind === "argument") nextSpeech = speechOf(entry);
     const date = new Date(entry.at);
     items.push(
       <li key={i}>
         <div className="row revision-meta">
-          <b>{entry.kind === "argument" ? "Argumen diubah" : "Penilaian diubah"}</b>
+          <b>{entry.kind === "score" ? "Penilaian diubah" : nextSpeech.content === after.content ? "Referensi diubah" : "Argumen diubah"}</b>
           <time>{date.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "medium" })}</time>
         </div>
         {entry.kind === "argument" ? (
           <>
             <p className="revision-label">Sebelum</p>
-            <p>{entry.content}</p>
+            <p>{nextSpeech.content}</p>
+            {nextSpeech.references && <p><b>Referensi</b>{"\n"}{nextSpeech.references}</p>}
             <p className="revision-label">Sesudah</p>
-            <p>{currentText}</p>
+            <p>{after.content}</p>
+            {after.references && <p><b>Referensi</b>{"\n"}{after.references}</p>}
             {entry.judgements.length > 0 && <p className="revision-label">Penilaian lama yang diarsipkan</p>}
             {entry.judgements.map((j) => <VoteSnapshot key={j.judgeId} config={config} vote={j} />)}
           </>

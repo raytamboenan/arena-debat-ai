@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconDownload, IconEye, IconTrash, IconUpload } from "@/components/icons";
+import ScriptDownloads from "@/components/ScriptDownloads";
 import { fmt, scoringProgress, sideStats } from "@/lib/scoring";
 import { download, exportMarkdown } from "@/lib/export";
 import { deleteDebate, importDebates, listDebates } from "@/lib/storage";
@@ -163,6 +164,7 @@ export default function HistoryPage() {
                     <IconTrash size={15} />
                   </button>
                 </div>
+                <ScriptDownloads debate={d} />
               </article>
             );
           })}

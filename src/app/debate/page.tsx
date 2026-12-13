@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import ManualWorkbench from "@/components/ManualWorkbench";
 import Scoreboard from "@/components/Scoreboard";
+import ScriptDownloads from "@/components/ScriptDownloads";
 import TurnCard from "@/components/TurnCard";
 import { IconDownload, IconPlay, IconStop } from "@/components/icons";
 import { buildSchedule, phaseLabel, sharedSources, timingSummary } from "@/lib/debate";
@@ -151,6 +152,7 @@ function ArenaView({ initial }: { initial: Debate }) {
             </button>
           </div>
         </div>
+        <ScriptDownloads debate={debate} />
       </header>
 
       <div className="arena">
@@ -222,8 +224,8 @@ function ArenaView({ initial }: { initial: Debate }) {
               step={next}
               stepIndex={debate.turns.length}
               totalSteps={schedule.length}
-              onSubmitTurn={(content) => {
-                const createdId = submitManualTurn(content);
+              onSubmitTurn={(speech) => {
+                const createdId = submitManualTurn(speech);
                 if (createdId) setNewestManualTurnId(createdId);
               }}
             />

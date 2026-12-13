@@ -1,6 +1,7 @@
 import { phaseLabel, sharedSources, turnSeconds, wordRange } from "./debate";
 import { phaseWeights } from "./scoring";
-import type { DebateConfig, Judge, Lang, ScheduleStep, Turn } from "./types";
+import { referenceMarker, speechOf } from "./speech";
+import type { DebateConfig, Judge, Lang, ScheduleStep, Speech, Turn } from "./types";
 
 const rebuttalFocus: Record<Lang, string[]> = {
   id: [
@@ -33,17 +34,24 @@ export function turnFocus(step: ScheduleStep, lang: Lang) {
 
 const evidenceRules: Record<Lang, string> = {
   id: `Pilih bukti yang sesuai dengan klaim.
-- Untuk klaim empiris utama, gunakan setidaknya satu studi, tinjauan sistematis atau laporan data yang relevan dan dapat ditelusuri bila tersedia. Sebutkan peneliti atau lembaga, tahun bila pasti, dan temuan spesifik. Jelaskan bagaimana metode, sampel atau pembanding membatasi kesimpulan. Bedakan korelasi dari sebab akibat.
+- Untuk klaim empiris utama, gunakan setidaknya satu studi, tinjauan sistematis atau laporan data yang relevan dan dapat ditelusuri bila tersedia. Sampaikan temuan spesifik dan jelaskan bagaimana metode, sampel atau pembanding membatasi kesimpulan. Bedakan korelasi dari sebab akibat.
 - Untuk sejarah atau agama, rujuk sumber primer, bagian teks atau manuskrip yang tepat bila diketahui. Jelaskan konteks dan bedakan isi teks, tafsir dan kajian akademik. Untuk filsafat atau nilai, uji premis dengan penalaran dan contoh tandingan yang konkret.
 - Hubungkan bukti dengan kesimpulan. Hindari frasa kosong seperti “penelitian membuktikan”. Jangan mengarang penelitian, angka, kutipan, ayat, tahun, tautan atau DOI. Jika sumber belum pasti, akui batasnya dan jelaskan bukti apa yang diperlukan.`,
   en: `Match evidence to the claim.
-- For the central empirical claim, use at least one relevant, traceable study, systematic review or data report when available. Name the author or institution, the year if known and a specific finding. Explain how the design, sample or comparison limits the inference. Distinguish correlation from causation.
+- For the central empirical claim, use at least one relevant, traceable study, systematic review or data report when available. State a specific finding and explain how the design, sample or comparison limits the inference. Distinguish correlation from causation.
 - For history or religion, identify a primary source, passage or manuscript when known. Explain its context and distinguish the text, its interpretation and scholarly analysis. For philosophy or values, test premises with reasoning and a concrete counterexample.
 - Connect evidence to the conclusion. Avoid empty appeals such as “research proves”. Never invent studies, figures, quotations, verses, dates, links or DOIs. If a source is uncertain, acknowledge the limit and explain what evidence is needed.`,
 };
 
 function quote(text: string) {
   return text.trim().split(/\r?\n/).map((line) => `> ${line}`).join("\n");
+}
+
+function quotedSpeech(turn: Speech, lang: Lang) {
+  const { content, references } = speechOf(turn);
+  if (!references) return quote(content);
+  const label = lang === "id" ? "Catatan sumber peserta · tidak diucapkan" : "Participant’s source notes · not spoken";
+  return `${quote(content)}\n[${label}]\n${quote(references)}`;
 }
 
 /** Both roles see only current speeches. Prior ratings and superseded drafts stay private. */
@@ -54,7 +62,7 @@ function context(cfg: DebateConfig, prior: Turn[], step: ScheduleStep) {
   const latest = turns.map((t) => t.side).lastIndexOf(step.side === 0 ? 1 : 0);
   const transcript = turns.map((t, i) => {
     const label = i === latest ? (id ? " · GILIRAN TERAKHIR LAWAN" : " · LATEST OPPONENT TURN") : "";
-    return `[#${i + 1} · ${phaseLabel(t, cfg.language)} · ${t.side ? "B" : "A"} — ${cfg.debaters[t.side].name}${label}]\n${quote(t.content)}`;
+    return `[#${i + 1} · ${phaseLabel(t, cfg.language)} · ${t.side ? "B" : "A"} — ${cfg.debaters[t.side].name}${label}]\n${quotedSpeech(t, cfg.language)}`;
   });
   return [
     sources && (id ? "Bahan rujukan bersama (belum diverifikasi)" : "Shared source notes (unverified)") + "\n" + quote(sources),
@@ -106,13 +114,18 @@ export function debaterPrompt(cfg: DebateConfig, prior: Turn[], step: ScheduleSt
     dataRules[cfg.language],
     step.phase !== "closing" && evidenceRules[cfg.language],
     id
-      ? "Sampaikan pidato lisan dalam Bahasa Indonesia yang alami dan mudah dipahami. Sebut sumber secara singkat dalam kalimat bila digunakan. Langsung masuk ke substansi tanpa label, judul, daftar pustaka, penomoran atau Markdown. Gunakan paragraf pendek dan tuntaskan kalimat terakhir."
-      : "Deliver a natural, accessible speech in English. Attribute any sources briefly in the spoken text. Start directly, with no labels, headings, bibliography, numbering or Markdown. Use short paragraphs and finish the last sentence cleanly.",
+      ? "Berbicaralah langsung kepada lawan seperti dalam debat studio berbahasa Indonesia. Naskah akan dibacakan oleh mesin suara. Gunakan kalimat yang enak didengar, jeda alami dan paragraf pendek. Pertahankan fakta, angka penting, konteks, dan batas temuan. Jangan membacakan identitas sumber, tahun terbit, judul, tautan, catatan kaki atau penanda sitasi. Nama dan tahun yang menjadi pokok perdebatan tetap boleh diucapkan. Jawab substansi lawan tanpa menyalin catatan sumber ke ucapanmu."
+      : "Address your opponent directly in natural spoken English, as in a studio debate. A voice engine will read the speech. Keep the reasoning, key figures, context and limitations. Use short paragraphs and natural pauses. Do not read out source credits, publication dates, titles, links, footnotes or citation markers. Keep names and dates that are themselves at issue. Respond to the substance without reciting the opponent’s notes.",
   ].filter(Boolean).join("\n\n");
   const prompt = [
     context(cfg, prior, step),
     `${id ? "Giliranmu" : "Your turn"} — ${phaseLabel(step, cfg.language)} · ${timing(cfg, step)}`,
     assignment(cfg, step),
+    id
+      ? `Tulis ucapan saja terlebih dahulu, tanpa label, judul atau Markdown. Tuntaskan kalimat penutup. Batas waktu dan jumlah kata hanya berlaku untuk ucapan.
+Jika memakai sumber, setelah ucapan tulis ${referenceMarker.id} persis di baris tersendiri. Di bawahnya tulis satu catatan per sumber berisi klaim yang didukung, penulis atau lembaga, judul atau bagian teks, serta tahun jika diketahui. Cantumkan tautan hanya jika pasti. Bagian ini hanya untuk juri dan editor. Jika tidak memakai sumber, akhiri setelah ucapan.`
+      : `Write only the spoken words first, without a label, heading or Markdown. Finish the last sentence. The time and word targets apply to speech alone.
+If you used sources, then write exactly ${referenceMarker.en} on a separate line. Below it, give one note per source with the supported claim, author or institution, title or passage and year if known. Include a link only if certain. These notes are for judges and editors only. If no sources were used, stop after the speech.`,
   ].join("\n\n");
   return { system, prompt };
 }
@@ -144,6 +157,9 @@ export function judgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judge:
       : `You are ${judge.name}, a neutral debate judge. Score a single turn using only the given criteria. Apply the same standard to both sides regardless of your own position. Give no bonus for length or number of citations.`,
     dataRules[cfg.language],
     id
+      ? "Gunakan catatan sumber peserta untuk menilai dukungan atas klaim yang diucapkan. Jangan kurangi nilai karena sitasi tidak dibacakan. Catatan tidak masuk hitungan durasi dan tidak menggantikan penalaran yang seharusnya disampaikan."
+      : "Use the participant’s source notes to assess support for spoken claims. Do not penalize unspoken citations. Notes do not count towards speaking time and cannot replace reasoning missing from the speech.",
+    id
       ? "Untuk bukti, periksa keterlacakan, relevansi temuan dan batas kesimpulan. Cocokkan klaim dengan kutipan yang tersedia. Bedakan data, tafsir, dan penalaran. Nilai rendah klaim faktual tanpa dasar atau kutipan yang menyimpang. Sumber yang belum terverifikasi belum tentu palsu. Gunakan standar bukti yang sesuai dengan topik."
       : "For evidence, check traceability, relevance of findings and limits of the inference. Compare claims with available excerpts. Distinguish data, interpretation and reasoning. Mark down unsupported factual claims or misquotes. An unverified reference is not necessarily false. Match the evidence standard to the topic.",
     id
@@ -156,7 +172,7 @@ export function judgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judge:
     cfg.debaters.map((d, i) => `${i ? "B" : "A"} — ${d.name} — ${d.stance}`).join("\n"),
     `${id ? "Indikator penilaian" : "Scoring criteria"} (0–100)\n${criteria}`,
     context(cfg, prior, turn),
-    `=== ${id ? "GILIRAN YANG DINILAI" : "TURN TO EVALUATE"} · ${phaseLabel(turn, cfg.language)} · ${cfg.debaters[turn.side].name} · ${timing(cfg, turn)} ===\n${quote(turn.content)}`,
+    `=== ${id ? "GILIRAN YANG DINILAI" : "TURN TO EVALUATE"} · ${phaseLabel(turn, cfg.language)} · ${cfg.debaters[turn.side].name} · ${timing(cfg, turn)} ===\n${quotedSpeech(turn, cfg.language)}`,
     judgeFocus(turn, cfg.language),
     id ? "Nilai giliran di atas. Balas hanya dengan JSON." : "Score the turn above. Reply with JSON only.",
   ].join("\n\n");

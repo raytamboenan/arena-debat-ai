@@ -25,6 +25,22 @@ Di **Rujukan bersama**, tempel identitas sumber, temuan atau kutipan, dan kontek
 
 Mode manual dan API menggunakan instruksi yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
 
+## Menyiapkan naskah video
+
+Di mode manual, tempel seluruh jawaban AI dalam satu kolom. Ucapan ditulis lebih dulu. Jika ada sumber, AI diminta menaruh `[[REFERENSI]]` (atau `[[REFERENCES]]` dalam bahasa Inggris) pada baris tersendiri, lalu menuliskan sumber yang mendukung tiap klaim. Jawaban tanpa sumber tetap diterima. Mode API memisahkan kedua bagian dengan cara yang sama.
+
+Hanya ucapan yang dihitung untuk estimasi waktu dan disalin lewat **Salin naskah**. Peserta berikutnya dan juri juga menerima catatan sumber dengan label terpisah. Mengedit naskah atau referensi mengarsipkan penilaian lama dan membuka penilaian ulang.
+
+Di arena dan riwayat, buka **Naskah video & referensi** setelah menyimpan satu giliran atau lebih.
+
+| Unduhan | Isi |
+| --- | --- |
+| Video (.md) | Struktur babak, nama peserta, skor, dan ucapan untuk pengolah video Markdown. Referensi serta komentar juri dikeluarkan. |
+| Suara (.txt) | Ucapan berurutan tanpa judul, nama pembicara, skor, komentar, atau daftar referensi. Untuk suara berbeda, pakai **Salin naskah** pada masing-masing giliran. |
+| Referensi (.txt) | Rujukan bersama dan catatan sumber per peserta dan babak, untuk ditinjau editor. |
+
+Ekspor Markdown lengkap menempatkan catatan sumber sebelum transkrip. JSON menyimpan naskah pada `content` dan sumber opsional pada `references` untuk giliran baru. Pada debat lama, periksa kembali sumber yang ditulis dalam kalimat biasa. Aplikasi mengenali format sitasi umum, tetapi tidak menulis ulang kalimat yang menyebut sumber secara langsung. Gunakan **Edit** untuk memindahkannya ke kolom referensi.
+
 ---
 
 ## Cara Deploy Agar Bisa Diakses di Mana Saja

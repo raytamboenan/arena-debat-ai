@@ -14,7 +14,8 @@ import { fullManualJudgePrompt } from "@/lib/prompts";
 import { participantSubtitle } from "@/lib/providers";
 import { needsReassessment } from "@/lib/revisions";
 import { fmt, parseJudgementText, phaseWeights, turnScore, validateJudgement } from "@/lib/scoring";
-import type { DebateConfig, JudgeScore, Turn } from "@/lib/types";
+import { speechOf, splitSpeech } from "@/lib/speech";
+import type { DebateConfig, JudgeScore, Speech, Turn } from "@/lib/types";
 
 interface Props {
   turn: Turn;
@@ -22,7 +23,7 @@ interface Props {
   config: DebateConfig;
   defaultOpen?: boolean;
   onRetryJudge?: (turnId: string, judgeId: string) => void;
-  onEditTurn?: (turnId: string, content: string) => void;
+  onEditTurn?: (turnId: string, speech: Speech) => void;
   onSaveManualJudge?: (turnId: string, score: JudgeScore) => void;
   canRetry: boolean;
 }
@@ -40,7 +41,12 @@ export default function TurnCard({
   const isManual = config.mode === "manual";
   const [open, setOpen] = useState(defaultOpen);
   const [editingText, setEditingText] = useState(false);
-  const [draftText, setDraftText] = useState(turn.content);
+  const speech = speechOf(turn);
+  const [draftText, setDraftText] = useState(speech.content);
+  const [draftRefs, setDraftRefs] = useState(speech.references ?? "");
+  const [copyStatus, setCopyStatus] = useState("");
+  const draft = splitSpeech(draftText, draftRefs);
+  const changed = draft.content !== speech.content || draft.references !== speech.references;
 
   // Manual judge entry state
   const firstUnscoredJudge =
@@ -103,7 +109,7 @@ export default function TurnCard({
 
   const remainingSec = Math.max(0, allotSec - speakElapsedSec);
   const pctRemaining = Math.max(0, Math.min(100, ((allotSec - speakElapsedSec) / allotSec) * 100));
-  const estSpokenSec = turn.status === "done" ? estimateSpeakingSeconds(turn.content) : 0;
+  const estSpokenSec = turn.status === "done" ? estimateSpeakingSeconds(speech.content) : 0;
 
   const handleCopyJudgePrompt = async () => {
     if (!activeJudge) return;
@@ -169,17 +175,32 @@ export default function TurnCard({
               ⏱ ~{estSpokenSec} dtk
             </span>
           )}
-          {turn.status === "done" && onEditTurn && !editingText && (
+          {turn.status === "done" && !editingText && speech.content && (
             <button
               type="button"
               className="btn btn--sm btn--ghost"
               style={{ marginLeft: "auto", padding: "3px 8px", fontSize: 12 }}
+              onClick={async () => {
+                const copied = await copyToClipboard(speech.content);
+                setCopyStatus(copied ? "Tersalin" : "Gagal menyalin");
+                setTimeout(() => setCopyStatus(""), 2200);
+              }}
+            >
+              <IconCopy size={13} /> {copyStatus || "Salin naskah"}
+            </button>
+          )}
+          {turn.status === "done" && onEditTurn && !editingText && (
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              style={{ padding: "3px 8px", fontSize: 12 }}
               onClick={() => {
-                setDraftText(turn.content);
+                setDraftText(speech.content);
+                setDraftRefs(speech.references ?? "");
                 setEditingText(true);
               }}
             >
-              <IconEdit size={13} /> Edit teks
+              <IconEdit size={13} /> Edit
             </button>
           )}
         </div>
@@ -195,25 +216,34 @@ export default function TurnCard({
 
         {editingText ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <label className="label" htmlFor={`speech-${turn.id}`}>Naskah lisan</label>
             <textarea
+              id={`speech-${turn.id}`}
               className="textarea"
               rows={4}
-              aria-label="Ubah argumen"
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
             />
+            <label className="label" htmlFor={`notes-${turn.id}`}>Referensi (tidak dibacakan)</label>
+            <textarea
+              id={`notes-${turn.id}`}
+              className="textarea"
+              rows={3}
+              value={draftRefs}
+              onChange={(e) => setDraftRefs(e.target.value)}
+            />
             {doneJudges > 0 && (
               <p className="score-info">
-                Mengubah argumen akan mengarsipkan skor dan komentar lama. Semua juri perlu menilai ulang giliran ini.
+                Mengubah naskah atau referensi akan mengarsipkan skor dan komentar lama. Semua juri perlu menilai ulang giliran ini.
               </p>
             )}
             <div className="row">
               <button
                 type="button"
                 className="btn btn--sm"
-                disabled={!onEditTurn || !draftText.trim() || draftText.trim() === turn.content.trim()}
+                disabled={!onEditTurn || !draft.content || !changed}
                 onClick={() => {
-                  onEditTurn?.(turn.id, draftText);
+                  onEditTurn?.(turn.id, draft);
                   setEditingText(false);
                 }}
               >
@@ -234,7 +264,14 @@ export default function TurnCard({
           </div>
         ) : (
           <>
-            <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{turn.content}</div>
+            <div className={`turn__text${streaming ? " turn__text--streaming" : ""}`}>{speech.content}</div>
+            {turn.status === "done" && speech.references && (
+              <details className="speech-notes">
+                <summary>Referensi · tidak dibacakan</summary>
+                <p>{speech.references}</p>
+                <span className="hint">Periksa sumber asli sebelum menerbitkan video.</span>
+              </details>
+            )}
             {speaking && turn.statusNote && (
               <div className="hint" style={{ marginTop: 8 }}>
                 {turn.statusNote}

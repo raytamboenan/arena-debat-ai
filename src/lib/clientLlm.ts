@@ -3,6 +3,7 @@
 import { parseJudgementText } from "./scoring";
 import { mockDebaterStream, mockJudgeStream } from "./mockClient";
 import { debaterPrompt, judgePrompt } from "./prompts";
+import { splitSpeech } from "./speech";
 import { DEMO_ENDPOINT_ID, FORMAT_MAP } from "./providers";
 import {
   acquireKeySlot,
@@ -12,7 +13,7 @@ import {
   noteRateLimitCooldown,
   type SlotLease,
 } from "./rateLimitQueue";
-import type { CustomEndpoint, DebateConfig, JudgeScore, ScheduleStep, Turn } from "./types";
+import type { CustomEndpoint, DebateConfig, JudgeScore, ScheduleStep, Speech, Turn } from "./types";
 
 export interface ResolvedEndpoint {
   id: string;
@@ -801,9 +802,7 @@ const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function cleanDebaterSpeech(raw: string): string {
   const withoutClosedThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  // If an unclosed <think> tag somehow leaked with no closing tag, keep text after it or original
-  const cleaned = withoutClosedThink.replace(/^<think>[\s\S]*$/i, "").trim();
-  return cleaned || withoutClosedThink || raw.trim();
+  return withoutClosedThink.replace(/<think>[\s\S]*$/i, "").trim();
 }
 
 /** Returns true if a debater's speech appears cut off mid-sentence (no terminal punctuation). */
@@ -850,7 +849,7 @@ export async function finishCutOffSpeech(
       signal,
     });
 
-    let tail = cleanDebaterSpeech(rawTail)
+    let tail = splitSpeech(cleanDebaterSpeech(rawTail)).content
       .replace(/^["“”'….\s-]+/, "")
       .trim();
     if (!tail) return base;
@@ -873,6 +872,24 @@ export async function finishCutOffSpeech(
   } catch {
     return base;
   }
+}
+
+/** Only the speech can trigger a continuation. A source URL often ends without a period. */
+export async function finalizeDebaterSpeech(
+  config: DebateConfig,
+  step: ScheduleStep,
+  raw: string,
+  endpoints: CustomEndpoint[],
+  signal?: AbortSignal,
+  onContinue?: () => void,
+): Promise<Speech> {
+  const speech = splitSpeech(cleanDebaterSpeech(raw));
+  if (!speech.content) throw new Error("Model tidak mengembalikan naskah lisan.");
+  if (!signal?.aborted && isSpeechCutOff(speech.content)) {
+    onContinue?.();
+    speech.content = await finishCutOffSpeech(config, step, speech.content, endpoints, signal);
+  }
+  return speech;
 }
 
 export async function streamDebaterTurn(

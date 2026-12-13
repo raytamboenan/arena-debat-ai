@@ -88,15 +88,21 @@ export interface JudgeScore {
   error?: string;
 }
 
+export interface Speech {
+  /** The words spoken by the participant. */
+  content: string;
+  /** Supporting notes for the editor, opponent and judges. Never narrated. */
+  references?: string;
+}
+
 /** Each entry preserves a superseded value. Only Turn.judgements counts toward the result. */
 export type TurnRevision =
-  | { kind: "argument"; at: number; content: string; judgements: JudgeScore[] }
+  | (Speech & { kind: "argument"; at: number; judgements: JudgeScore[] })
   | { kind: "score"; at: number; before: JudgeScore; after: JudgeScore };
 
-export interface Turn extends ScheduleStep {
+export interface Turn extends ScheduleStep, Speech {
   revisions?: TurnRevision[];
   id: string;
-  content: string;
   status: "streaming" | "done" | "error";
   /** True while waiting in the per-key API rate-limit / concurrency queue before streaming begins. */
   queued?: boolean;

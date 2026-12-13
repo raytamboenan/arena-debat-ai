@@ -11,7 +11,8 @@ import {
   wordRange,
 } from "@/lib/debate";
 import { fullManualDebaterPrompt, turnFocus } from "@/lib/prompts";
-import type { DebateConfig, ScheduleStep, Turn } from "@/lib/types";
+import { referenceMarker, splitSpeech } from "@/lib/speech";
+import type { DebateConfig, ScheduleStep, Speech, Turn } from "@/lib/types";
 
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
@@ -44,7 +45,7 @@ interface Props {
   step: ScheduleStep;
   stepIndex: number;
   totalSteps: number;
-  onSubmitTurn: (content: string) => void;
+  onSubmitTurn: (speech: Speech) => void;
 }
 
 export default function ManualWorkbench({ config, prior, step, stepIndex, totalSteps, onSubmitTurn }: Props) {
@@ -73,8 +74,9 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
   const debater = config.debaters[step.side];
   const side = step.side === 0 ? "a" : "b";
   const promptText = fullManualDebaterPrompt(config, prior, step);
-  const words = countWords(reply);
-  const estSec = estimateSpeakingSeconds(reply);
+  const speech = splitSpeech(reply);
+  const words = countWords(speech.content);
+  const estSec = estimateSpeakingSeconds(speech.content);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(promptText);
@@ -87,13 +89,13 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
   };
 
   const handleSave = () => {
-    if (!reply.trim()) {
-      setErr("Tempel atau ketik dulu jawaban argumen dari AI sebelum menyimpan giliran.");
+    if (!speech.content) {
+      setErr("Isi naskah lisan sebelum menyimpan giliran. Referensi saja belum cukup.");
       return;
     }
     setErr("");
     setTimerRunning(false);
-    onSubmitTurn(reply);
+    onSubmitTurn(speech);
     setReply("");
     setCopied(false);
   };
@@ -178,7 +180,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
         <label htmlFor="manual-turn-input" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
           <span>Langkah 2 — Tempel jawaban dari AI</span>
           <span className="mono faint">
-            Estimasi bicara: ~{estSec} dtk / {formatClock(allotSec)} ({words} kata)
+            Estimasi bicara ~{estSec} dtk / {formatClock(allotSec)} ({words} kata)
           </span>
         </label>
         <textarea
@@ -187,8 +189,20 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
           rows={5}
           placeholder={`Tempel hasil ${phaseLabel(step, config.language).toLowerCase()} dari ${debater.name} di sini…`}
           value={reply}
-          onChange={(e) => setReply(e.target.value)}
+          onChange={(e) => { setReply(e.target.value); setErr(""); }}
         />
+        <span className="hint">
+          Tempel jawaban lengkap. Bagian setelah <code>{referenceMarker[config.language]}</code> disimpan sebagai referensi dan tidak dibacakan.
+        </span>
+        {speech.references && (
+          <details className="speech-notes">
+            <summary>Referensi terpisah · lihat pratinjau naskah</summary>
+            <b>Naskah untuk suara</b>
+            <p>{speech.content || "Naskah masih kosong."}</p>
+            <b>Referensi untuk juri dan editor</b>
+            <p>{speech.references}</p>
+          </details>
+        )}
       </div>
 
       {err && <div className="turn__error" style={{ marginTop: 0 }}>{err}</div>}

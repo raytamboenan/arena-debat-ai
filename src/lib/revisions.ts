@@ -1,13 +1,18 @@
 import { reconcileResult, validateJudgement, validJudgements } from "./scoring";
-import type { Debate, DebateConfig, JudgeScore, Turn, TurnRevision } from "./types";
+import { speechOf, splitSpeech } from "./speech";
+import type { Debate, DebateConfig, JudgeScore, Speech, Turn, TurnRevision } from "./types";
 
-export function reviseArgument(turn: Turn, content: string, at = Date.now()): Turn {
-  const next = content.trim();
-  if (!next || next === turn.content.trim() || turn.status !== "done" || turn.judging) return turn;
-  const revision: TurnRevision = { kind: "argument", at, content: turn.content, judgements: turn.judgements };
+export function reviseArgument(turn: Turn, value: Speech | string, at = Date.now()): Turn {
+  const current = speechOf(turn);
+  const next = typeof value === "string" ? splitSpeech(value, current.references) : speechOf(value);
+  if (!next.content || turn.status !== "done" || turn.judging) return turn;
+  if (next.content === current.content && next.references === current.references) return turn;
+  const revision: TurnRevision = {
+    kind: "argument", at, content: turn.content, references: turn.references, judgements: turn.judgements,
+  };
   return {
     ...turn,
-    content: next,
+    ...next,
     judgements: [],
     revisions: [...(turn.revisions ?? []), revision],
   };

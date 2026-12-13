@@ -1,6 +1,7 @@
 import { phaseLabel, sharedSources, timingSummary } from "./debate";
 import { fmt, scoringProgress, sideStats, turnScore } from "./scoring";
 import { participantSubtitle } from "./providers";
+import { speechOf } from "./speech";
 import type { Debate } from "./types";
 
 function slug(s: string) {
@@ -31,7 +32,35 @@ export function exportJSON(debate: Debate) {
   download(`${slug(debate.config.topic)}.json`, JSON.stringify(debate, null, 2), "application/json");
 }
 
-export function toMarkdown(debate: Debate) {
+/** A plain voice track for TTS. No topic, labels, scores, judge comments or unspoken notes. */
+export function toSpeechText(debate: Debate) {
+  return debate.turns.filter((t) => t.status === "done")
+    .map((t) => speechOf(t).content).filter(Boolean).join("\n\n");
+}
+
+function participantNotes({ config, turns }: Debate) {
+  return turns.flatMap((turn, i) => {
+    if (turn.status !== "done") return [];
+    const { references } = speechOf(turn);
+    if (!references) return [];
+    const side = turn.side === 0 ? "A" : "B";
+    return [`${i + 1}. ${phaseLabel(turn, config.language)} · ${side} — ${config.debaters[turn.side].name}\n${references}`];
+  }).join("\n\n");
+}
+
+export function toReferenceText(debate: Debate) {
+  const id = debate.config.language === "id";
+  const shared = sharedSources(debate.config);
+  const notes = participantNotes(debate);
+  if (!shared && !notes) return "";
+  return [
+    debate.config.topic,
+    shared && (id ? "Rujukan bersama dari pengguna" : "User-supplied source notes") + "\n" + shared,
+    notes && (id ? "Referensi peserta per giliran" : "Participant references by turn") + "\n\n" + notes,
+  ].filter(Boolean).join("\n\n");
+}
+
+export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
   const { config } = debate;
   const id = config.language === "id";
   const [a, b] = config.debaters;
@@ -78,16 +107,25 @@ export function toMarkdown(debate: Debate) {
   }
   lines.push("");
 
-  const sources = sharedSources(config);
-  if (sources) {
-    lines.push(`## ${id ? "Rujukan bersama dari pengguna" : "User-supplied source notes"}`, "");
-    lines.push(...sources.split(/\r?\n/).map((line) => `> ${line}`), "");
+  // Keep all source notes outside the transcript for existing Markdown readers.
+  if (version === "full") {
+    const sources = sharedSources(config);
+    if (sources) {
+      lines.push(`## ${id ? "Rujukan bersama dari pengguna" : "User-supplied source notes"}`, "");
+      lines.push(...sources.split(/\r?\n/).map((line) => `> ${line}`), "");
+    }
+    const notes = participantNotes(debate);
+    if (notes) {
+      lines.push(`## ${id ? "Referensi peserta per giliran" : "Participant references by turn"}`, "");
+      lines.push(...notes.split(/\r?\n/).map((line) => `> ${line}`), "");
+    }
   }
   lines.push(`## ${id ? "Transkrip" : "Transcript"}`, "");
   for (const t of debate.turns) {
     if (t.status !== "done") continue;
     lines.push(`### ${phaseLabel(t, config.language)} — ${config.debaters[t.side].name} (${fmt(turnScore(t, config))})`, "");
-    lines.push(t.content.trim(), "");
+    lines.push(speechOf(t).content, "");
+    if (version === "video") continue;
     for (const j of t.judgements) {
       if (j.error) lines.push(`> **${judgeName(j.judgeId)}**: ⚠️ ${j.error}`);
       else lines.push(`> **${judgeName(j.judgeId)} — ${fmt(j.average)}**: ${j.comment}`);
@@ -100,4 +138,11 @@ export function toMarkdown(debate: Debate) {
 
 export function exportMarkdown(debate: Debate) {
   download(`${slug(debate.config.topic)}.md`, toMarkdown(debate), "text/markdown");
+}
+
+export function exportScript(debate: Debate, format: "video" | "tts" | "references") {
+  const name = slug(debate.config.topic);
+  if (format === "video") return download(`${name}-video.md`, toMarkdown(debate, "video"), "text/markdown");
+  if (format === "tts") return download(`${name}-tts.txt`, toSpeechText(debate), "text/plain");
+  download(`${name}-referensi.txt`, toReferenceText(debate), "text/plain");
 }

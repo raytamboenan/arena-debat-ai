@@ -4,16 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cleanDebaterSpeech,
   evaluateJudgeTurn,
-  finishCutOffSpeech,
-  isSpeechCutOff,
+  finalizeDebaterSpeech,
   streamDebaterTurn,
 } from "./clientLlm";
 import { buildSchedule, uid } from "./debate";
 import { toSnapshot } from "./providers";
 import { recordJudgement, reviseArgument } from "./revisions";
 import { reconcileResult, validJudgements } from "./scoring";
+import { previewSpeech } from "./speech";
 import { getEndpoints, saveDebate } from "./storage";
-import type { Debate, Debater, JudgeScore, Turn } from "./types";
+import type { Debate, Debater, JudgeScore, Speech, Turn } from "./types";
 
 export function useDebateRunner(initial: Debate) {
   const [debate, setDebate] = useState<Debate>(initial);
@@ -150,22 +150,18 @@ export function useDebateRunner(initial: Debate) {
         for await (const chunk of stream) {
           if (ac.signal.aborted) break;
           text += chunk;
-          const snapshot = text;
+          const snapshot = previewSpeech(cleanDebaterSpeech(text));
           patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: snapshot }));
         }
         if (ac.signal.aborted) throw new Error("Dihentikan.");
-        let finalSpeech = cleanDebaterSpeech(text);
-        if (!finalSpeech) throw new Error("Model tidak mengembalikan teks.");
-        if (isSpeechCutOff(finalSpeech) && !ac.signal.aborted) {
+        const speech = await finalizeDebaterSpeech(cfg, step, text, endpoints, ac.signal, () => {
           patchTurn(turn.id, (t) => ({
             ...t,
             statusNote: "Menuntaskan kalimat terakhir agar utuh…",
           }));
-          finalSpeech = await finishCutOffSpeech(cfg, step, finalSpeech, endpoints, ac.signal);
-          patchTurn(turn.id, (t) => ({ ...t, content: finalSpeech }));
-        }
+        });
         if (ac.signal.aborted) throw new Error("Dihentikan.");
-        patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, content: finalSpeech, status: "done" }), true);
+        patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, ...speech, status: "done" }), true);
         currentId = null;
         pending.push(judgeTurn(turn.id, undefined, ac.signal));
       }
@@ -199,9 +195,8 @@ export function useDebateRunner(initial: Debate) {
   /* ------------------------------------------------------------------ */
 
   const submitManualTurn = useCallback(
-    (content: string): string | null => {
-      const trimmed = content.trim();
-      if (!trimmed) return null;
+    (speech: Speech): string | null => {
+      if (!speech.content.trim()) return null;
       const d = ref.current;
       const schedule = buildSchedule(d.config);
       const step = schedule[d.turns.length];
@@ -209,7 +204,8 @@ export function useDebateRunner(initial: Debate) {
       const turn: Turn = {
         id: uid("t_"),
         ...step,
-        content: trimmed,
+        content: speech.content,
+        references: speech.references,
         status: "done",
         judgements: [],
         judging: false,
@@ -221,9 +217,9 @@ export function useDebateRunner(initial: Debate) {
   );
 
   const editTurn = useCallback(
-    (turnId: string, content: string) => {
+    (turnId: string, speech: Speech) => {
       if (runningRef.current || ref.current.turns.some((t) => t.judging)) return;
-      patchTurn(turnId, (t) => reviseArgument(t, content), true);
+      patchTurn(turnId, (t) => reviseArgument(t, speech), true);
     },
     [patchTurn],
   );
