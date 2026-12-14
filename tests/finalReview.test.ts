@@ -127,8 +127,15 @@ test("save, reopen and edit a single review without changing scores or mixing it
   const loaded = getDebate(d.id)!;
   assert.equal(currentReview(loaded), text);
   assert.equal(currentReview(restoreDebate(JSON.parse(toJSON(saved)))), text);
-  assert.equal(toMarkdown(loaded).split(text).length, 2);
-  assert.equal(toMarkdown(saved, "video"), toMarkdown(d, "video"));
+  const fullMarkdown = toMarkdown(loaded);
+  const videoMarkdown = toMarkdown(saved, "video");
+  const reviewHeading = "## Catatan Akhir Dewan Juri (Dibacakan Moderator)";
+  assert.ok(fullMarkdown.includes(text));
+  assert.ok(videoMarkdown.includes(text));
+  assert.ok(fullMarkdown.indexOf("## Transkrip") < fullMarkdown.indexOf(reviewHeading));
+  assert.ok(videoMarkdown.indexOf("## Transkrip") < videoMarkdown.indexOf(reviewHeading));
+  assert.ok(videoMarkdown.includes("Dibacakan Moderator"));
+  assert.ok(!toMarkdown(d, "video").includes(text));
   assert.equal(toSpeechText(saved), toSpeechText(d));
   assert.doesNotMatch(toMarkdown(loaded) + toJSON(loaded), /\[\[ARENA-/);
   const edited = saveFinalReview(loaded, "Edited review.", version);
@@ -153,6 +160,7 @@ test("revised speeches, references, comments or scores hide outdated reviews eve
     change(changed);
     assert.equal(currentReview(changed), "");
     assert.ok(!toMarkdown(changed).includes(text));
+    assert.ok(!toMarkdown(changed, "video").includes(text));
     assert.equal(JSON.parse(toJSON(changed)).finalReview, undefined);
     assert.equal(JSON.parse(toJSON([changed]))[0].finalReview, undefined);
     assert.throws(() => saveFinalReview(changed, text, version));
