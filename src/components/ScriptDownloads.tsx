@@ -16,7 +16,7 @@ export default function ScriptDownloads({ debate }: { debate: Debate }) {
         <button type="button" className="btn btn--sm" onClick={() => exportScript(debate, "video")}>
           Video (.md)
         </button>
-        <span>Per babak dan peserta, dengan skor, tanpa referensi atau komentar juri.</span>
+        <span>Per babak dan peserta, dengan skor. Catatan akhir gabungan disertakan sebagai narasi moderator jika sudah disimpan; komentar per juri tetap tidak disertakan.</span>
         <button type="button" className="btn btn--sm" onClick={() => exportScript(debate, "tts")}>
           Suara (.txt)
         </button>
