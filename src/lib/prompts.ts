@@ -1,6 +1,7 @@
 import { phaseLabel, sharedSources, turnSeconds, wordRange } from "./debate";
+import { reviewMarker, reviewVersion } from "./finalReview";
 import { manualJudgeTemplate, turnCode } from "./manualScoring";
-import { phaseWeights } from "./scoring";
+import { phaseWeights, sideStats, turnScore, validJudgements } from "./scoring";
 import { referenceMarker, speechOf } from "./speech";
 import type { Debate, DebateConfig, Judge, Lang, ScheduleStep, Speech, Turn } from "./types";
 
@@ -249,5 +250,61 @@ export function fullManualBatchJudgePrompt(debate: Debate, judgeId: string): str
       ? "Pertahankan version, judgeId dan setiap turnId persis seperti templat. Isi setiap giliran tepat sekali. Ganti semua null dengan nilai indikator dan isi setiap comment dengan alasan khusus untuk giliran itu. Kembalikan JSON lengkap tanpa Markdown atau teks tambahan."
       : "Keep version, judgeId and every turnId exactly as given. Include each turn exactly once. Replace every null with a score and fill each comment with reasons specific to that turn. Return complete JSON without Markdown or extra text.",
     JSON.stringify(template),
+  ].filter(Boolean).join("\n\n");
+}
+
+/** One external editorial pass after scoring. No provider details or superseded drafts. */
+export function fullFinalReviewPrompt(debate: Debate) {
+  const { config: cfg, turns } = debate;
+  const lang = cfg.language;
+  const id = lang === "id";
+  const version = reviewVersion(debate);
+  if (!version) throw new Error(id ? "Penilaian belum lengkap." : "Scoring is incomplete.");
+  const a = sideStats(debate, 0).total;
+  const b = sideStats(debate, 1).total;
+  const winner = a > b ? "A" : "B";
+  const verdict = a === b
+    ? (id ? "Seri. Jelaskan keseimbangan hasil tanpa memilih pemenang." : "Tie. Explain the balance without picking a winner.")
+    : (id ? `${winner} unggul ${Math.abs(a - b)} poin.` : `${winner} leads by ${Math.abs(a - b)} points.`);
+  const sources = sharedSources(cfg);
+  const transcript = turns.map((turn, i) => {
+    const label = [`#${i + 1}`, phaseLabel(turn, lang), turn.side ? "B" : "A", cfg.debaters[turn.side].name];
+    const votes = validJudgements(turn, cfg).map((v, j) => {
+      const values = cfg.criteria.map((c) => v.scores[c.id]).join(", ");
+      return `J${j + 1} [${values}]${v.comment ? "\n" + quote(v.comment) : ""}`;
+    });
+    return [
+      `[${label.join(" · ")}]`,
+      quotedSpeech(turn, lang),
+      `${id ? "Skor giliran" : "Turn score"} ${turnScore(turn, cfg)} · ${id ? "Penilaian juri" : "Judge ratings"}`,
+      ...votes,
+    ].join("\n");
+  });
+  const instructions = id ? [
+    "Tulis satu Catatan Akhir Dewan Juri untuk kedua peserta sebagai narasi penutup video debat. Gunakan satu suara kolektif yang netral. Skor dan hasil sudah final. Jangan menilai ulang atau mengubah pemenang.",
+    "Baca seluruh jawaban peserta secara berurutan. Jadikan isi argumen sebagai dasar utama. Padukan penilaian semua juri dan periksa komentarnya terhadap naskah. Jika penilaian berbeda, jelaskan nuansanya tanpa mengarang kesepakatan. Jangan mengarang komentar yang kosong.",
+    "Tunjukkan satu pertukaran yang menentukan. Sebut babaknya, parafrasekan klaim spesifik dan cara lawan menjawab atau melewatkannya. Jelaskan pengaruhnya terhadap hasil. Untuk masing-masing peserta, tunjukkan kekuatan, keterbatasan dan satu saran konkret yang didukung isi debat. Perhatikan ketepatan bukti, logika dan ketajaman sanggahan sesuai indikator yang tersedia.",
+    "Bedakan ucapan dari catatan rujukan yang tidak dibacakan. Hindari menyalin komentar, membuat daftar skor, menyebut identitas juri, menyertakan sitasi atau menambahkan fakta dari luar debat.",
+  ] : [
+    "Write one joint final jury review covering both participants as closing narration for a debate video. Use a neutral collective voice. The scores and result are final. Do not rescore or change the outcome.",
+    "Read all turns in order. Ground the review primarily in the speakers’ actual arguments. Synthesize all judges’ assessments and check comments against the transcript. Acknowledge disagreement without inventing consensus or missing comments.",
+    "Identify a decisive exchange. Name the round, paraphrase a specific claim and explain how the opponent answered or missed it and why that mattered. For each participant, give a strength, a limitation and a concrete improvement supported by the debate. Consider evidence, reasoning and rebuttal quality in light of the supplied criteria.",
+    "Distinguish spoken claims from unspoken source notes. Avoid copying comments, listing scores, naming judges, including citations or adding outside facts.",
+  ];
+  return [
+    ...instructions,
+    dataRules[lang],
+    `${id ? "Topik" : "Topic"}\n${quote(cfg.topic)}`,
+    cfg.debaters.map((d, i) => quote(`${i ? "B" : "A"} — ${d.name} — ${d.stance}`)).join("\n"),
+    `${id ? "Skor akhir" : "Final score"} · A ${a} · B ${b} · ${verdict}`,
+    `${id ? "Urutan indikator setiap juri" : "Criterion order for each judge"} (0–100)\n${cfg.criteria.map((c) => quote(c.name)).join("\n")}`,
+    sources && (id ? "Bahan rujukan bersama" : "Shared source notes") + "\n" + quote(sources),
+    id ? "=== TRANSKRIP DAN PENILAIAN ===" : "=== TRANSCRIPT AND RATINGS ===",
+    ...transcript,
+    id ? "=== AKHIR TRANSKRIP ===" : "=== END OF TRANSCRIPT ===",
+    id
+      ? "Salin kode berikut persis pada baris pertama. Setelahnya tulis satu ulasan dalam 2–3 paragraf Bahasa Indonesia yang alami dan enak dibacakan, sekitar 150–200 kata. Bahas kedua peserta dalam alur yang sama. Tanpa judul, daftar, Markdown, JSON atau pengantar."
+      : "Copy the following code exactly on the first line. Then write one continuous review in 2–3 natural English paragraphs suitable for narration, about 150–200 words. Cover both speakers together. No headings, lists, Markdown, JSON or preamble.",
+    reviewMarker(version),
   ].filter(Boolean).join("\n\n");
 }

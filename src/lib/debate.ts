@@ -12,6 +12,14 @@ import type {
   ScheduleStep,
 } from "./types";
 
+/** Short change detector for copied prompts. Never used for authentication. */
+export function contentVersion(parts: unknown[]) {
+  const text = JSON.stringify(parts);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return `v1-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}
+
 export function uid(prefix = "") {
   return prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }

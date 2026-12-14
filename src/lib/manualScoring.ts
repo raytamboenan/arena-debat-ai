@@ -1,4 +1,4 @@
-import { buildSchedule, sharedSources, turnSeconds } from "./debate";
+import { buildSchedule, contentVersion, sharedSources, turnSeconds } from "./debate";
 import { argumentRevisionCount, recordJudgement } from "./revisions";
 import { reconcileResult, validateJudgement, validJudgements } from "./scoring";
 import type { Debate, JudgeScore, ScheduleStep } from "./types";
@@ -24,17 +24,14 @@ export function turnCode(step: ScheduleStep) {
 
 // Detect accidental reuse after an edit or across debates. Votes are deliberately excluded
 // so prompts for different judges can be copied together and submitted in any order.
-function transcriptVersion({ id, config, turns }: Debate) {
-  const text = JSON.stringify([
+export function transcriptVersion({ id, config, turns }: Debate) {
+  return contentVersion([
     id, config.topic, config.language, sharedSources(config),
     config.debaters.map((d) => [d.name, d.stance]),
     config.criteria.map((c) => [c.id, c.name, c.description]),
     turns.map((t) => [t.id, turnCode(t), turnSeconds(config, t.phase), t.content, t.references,
       argumentRevisionCount(t)]),
   ]);
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  return `v1-${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 export function manualJudgeTemplate(debate: Debate, judgeId: string) {

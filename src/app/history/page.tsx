@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconDownload, IconEye, IconTrash, IconUpload } from "@/components/icons";
 import ScriptDownloads from "@/components/ScriptDownloads";
 import { fmt, scoringProgress, sideStats } from "@/lib/scoring";
-import { download, exportMarkdown } from "@/lib/export";
+import { download, exportMarkdown, toJSON } from "@/lib/export";
 import { deleteDebate, importDebates, listDebates } from "@/lib/storage";
 import type { Debate } from "@/lib/types";
 
@@ -75,7 +75,7 @@ export default function HistoryPage() {
             type="button"
             className="btn btn--ghost"
             disabled={!items.length}
-            onClick={() => download("arena-debat-ai-backup.json", JSON.stringify(items, null, 2), "application/json")}
+            onClick={() => download("arena-debat-ai-backup.json", toJSON(items), "application/json")}
           >
             <IconDownload size={14} /> Ekspor semua
           </button>

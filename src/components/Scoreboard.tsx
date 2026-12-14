@@ -1,6 +1,7 @@
 "use client";
 
 import { IconTrophy } from "@/components/icons";
+import { currentReview } from "@/lib/finalReview";
 import { fmt, scoringProgress, sideStats } from "@/lib/scoring";
 import { participantSubtitle } from "@/lib/providers";
 import type { Debate } from "@/lib/types";
@@ -70,6 +71,11 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
               </span>
             )}
           </div>
+        )}
+        {finished && (
+          <a className="btn btn--sm review-link" href="#final-review">
+            {currentReview(debate) ? "Baca catatan akhir juri" : "Buat catatan akhir juri"}
+          </a>
         )}
       </section>
 

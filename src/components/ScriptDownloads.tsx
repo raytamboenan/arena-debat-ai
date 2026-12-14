@@ -2,6 +2,7 @@
 
 import { IconDownload } from "@/components/icons";
 import { exportScript, toReferenceText, toSpeechText } from "@/lib/export";
+import { currentReview } from "@/lib/finalReview";
 import type { Debate } from "@/lib/types";
 
 export default function ScriptDownloads({ debate }: { debate: Debate }) {
@@ -20,6 +21,14 @@ export default function ScriptDownloads({ debate }: { debate: Debate }) {
           Suara (.txt)
         </button>
         <span>Hanya ucapan peserta, berurutan dan siap untuk text-to-speech.</span>
+        {currentReview(debate) && (
+          <>
+            <button type="button" className="btn btn--sm" onClick={() => exportScript(debate, "review")}>
+              Catatan juri (.txt)
+            </button>
+            <span>Narasi penutup untuk kedua peserta, terpisah dari suara debat.</span>
+          </>
+        )}
         <button
           type="button"
           className="btn btn--sm"

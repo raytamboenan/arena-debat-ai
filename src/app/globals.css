@@ -2349,6 +2349,7 @@ details.disclosure[open] > summary .chev {
 
 /* One response per judge at the end of a manual debate. */
 .final-judging,
+.jury-review,
 #debate-scoreboard {
   scroll-margin-top: 96px;
 }
@@ -2360,11 +2361,13 @@ details.disclosure[open] > summary .chev {
   overflow-wrap: anywhere;
 }
 
-.final-judging__head {
+.final-judging__head,
+.jury-review__head {
   justify-content: space-between;
 }
 
-.final-judging .hint {
+.final-judging .hint,
+.jury-review .hint {
   display: block;
   margin: 0;
   color: var(--muted);
@@ -2482,6 +2485,43 @@ details.disclosure[open] > summary .chev {
   }
 
   .final-judging .btn--primary {
+    width: 100%;
+  }
+}
+
+.review-link {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.jury-review {
+  overflow-wrap: anywhere;
+  background: linear-gradient(155deg, var(--gold-soft), transparent 210px), var(--surface);
+}
+
+.jury-review__text {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  padding-left: 18px;
+  border-left: 2px solid var(--gold);
+  font-size: 16px;
+}
+
+.jury-review__message {
+  font-size: 13px;
+  color: var(--ok);
+}
+
+.jury-review :is(.reassess-note, .turn__error) {
+  margin: 0;
+}
+
+@media (max-width: 520px) {
+  .jury-review {
+    padding: 16px;
+  }
+
+  .jury-review .btn--primary {
     width: 100%;
   }
 }

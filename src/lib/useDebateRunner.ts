@@ -8,6 +8,7 @@ import {
   streamDebaterTurn,
 } from "./clientLlm";
 import { buildSchedule, uid } from "./debate";
+import { saveFinalReview } from "./finalReview";
 import { applyManualBatch, canJudgeManual } from "./manualScoring";
 import { toSnapshot } from "./providers";
 import { recordJudgement, reviseArgument } from "./revisions";
@@ -241,6 +242,13 @@ export function useDebateRunner(initial: Debate) {
     [update],
   );
 
+  const setFinalReview = useCallback(
+    (raw: string, version: string) => {
+      update((d) => saveFinalReview(d, raw, version), true);
+    },
+    [update],
+  );
+
   const changeDebaterEndpoint = useCallback(
     (side: 0 | 1, endpointId: string) => {
       const endpoints = getEndpoints();
@@ -271,6 +279,7 @@ export function useDebateRunner(initial: Debate) {
     editTurn,
     setManualJudgement,
     applyManualJudgeBatch,
+    setFinalReview,
     changeDebaterEndpoint,
   };
 }

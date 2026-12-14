@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import FinalReviewPanel from "@/components/FinalReviewPanel";
 import ManualJudgePanel from "@/components/ManualJudgePanel";
 import ManualWorkbench from "@/components/ManualWorkbench";
 import Scoreboard from "@/components/Scoreboard";
@@ -11,6 +12,7 @@ import TurnCard from "@/components/TurnCard";
 import { IconDownload, IconPlay, IconStop } from "@/components/icons";
 import { buildSchedule, phaseLabel, sharedSources, timingSummary } from "@/lib/debate";
 import { exportJSON, exportMarkdown } from "@/lib/export";
+import { reviewVersion } from "@/lib/finalReview";
 import { canJudgeManual } from "@/lib/manualScoring";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
 import { argumentRevisionCount } from "@/lib/revisions";
@@ -35,6 +37,7 @@ function ArenaView({ initial }: { initial: Debate }) {
     editTurn,
     setManualJudgement,
     applyManualJudgeBatch,
+    setFinalReview,
     changeDebaterEndpoint,
   } = useDebateRunner(initial);
   const startedRef = useRef(false);
@@ -83,6 +86,7 @@ function ArenaView({ initial }: { initial: Debate }) {
   const waitingForScores = doneCount === schedule.length && !progress.complete;
   const next = schedule[debate.turns.length];
   const manualReady = canJudgeManual(debate);
+  const reviewKey = progress.complete && !running ? reviewVersion(debate) : "";
 
   let statusTag = <span className="tag tag--ok">Selesai</span>;
   if (isManual) {
@@ -281,6 +285,9 @@ function ArenaView({ initial }: { initial: Debate }) {
                 <IconPlay /> Mulai sekarang
               </button>
             </div>
+          )}
+          {reviewKey && (
+            <FinalReviewPanel key={reviewKey} debate={debate} version={reviewKey} onSave={setFinalReview} />
           )}
           <div ref={bottomRef} />
         </section>

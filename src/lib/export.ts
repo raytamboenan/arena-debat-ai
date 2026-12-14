@@ -1,4 +1,5 @@
 import { phaseLabel, sharedSources, timingSummary } from "./debate";
+import { currentReview } from "./finalReview";
 import { fmt, scoringProgress, sideStats, turnScore } from "./scoring";
 import { participantSubtitle } from "./providers";
 import { speechOf } from "./speech";
@@ -28,8 +29,16 @@ export function download(filename: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function toJSON(data: Debate | Debate[]) {
+  const snapshot = (debate: Debate) => ({
+    ...debate,
+    finalReview: currentReview(debate) ? debate.finalReview : undefined,
+  });
+  return JSON.stringify(Array.isArray(data) ? data.map(snapshot) : snapshot(data), null, 2);
+}
+
 export function exportJSON(debate: Debate) {
-  download(`${slug(debate.config.topic)}.json`, JSON.stringify(debate, null, 2), "application/json");
+  download(`${slug(debate.config.topic)}.json`, toJSON(debate), "application/json");
 }
 
 /** A plain voice track for TTS. No topic, labels, scores, judge comments or unspoken notes. */
@@ -109,6 +118,10 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
 
   // Keep all source notes outside the transcript for existing Markdown readers.
   if (version === "full") {
+    const review = currentReview(debate);
+    if (review) {
+      lines.push(`## ${id ? "Catatan Akhir Dewan Juri" : "Final Jury Review"}`, "", review, "");
+    }
     const sources = sharedSources(config);
     if (sources) {
       lines.push(`## ${id ? "Rujukan bersama dari pengguna" : "User-supplied source notes"}`, "");
@@ -140,8 +153,13 @@ export function exportMarkdown(debate: Debate) {
   download(`${slug(debate.config.topic)}.md`, toMarkdown(debate), "text/markdown");
 }
 
-export function exportScript(debate: Debate, format: "video" | "tts" | "references") {
+export function exportScript(debate: Debate, format: "video" | "tts" | "references" | "review") {
   const name = slug(debate.config.topic);
+  if (format === "review") {
+    const review = currentReview(debate);
+    if (review) download(`${name}-catatan-juri.txt`, review, "text/plain");
+    return;
+  }
   if (format === "video") return download(`${name}-video.md`, toMarkdown(debate, "video"), "text/markdown");
   if (format === "tts") return download(`${name}-tts.txt`, toSpeechText(debate), "text/plain");
   download(`${name}-referensi.txt`, toReferenceText(debate), "text/plain");

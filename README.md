@@ -26,6 +26,16 @@ Contohnya, tiga ronde sanggahan dengan dua pembukaan dan dua penutup menghasilka
 
 Setiap penilaian memerlukan kode giliran unik, skor bulat 0–100 untuk semua indikator dan komentar. Jika JSON terpotong, ada kode yang hilang atau salah, atau transkrip sudah berubah, Arena menolak seluruh jawaban juri itu. Setelah mengubah argumen atau referensi, salin prompt baru. Nilai sah yang sudah ada tetap dipertahankan kecuali kamu mencentang opsi untuk menggantinya. Perubahan skor masuk ke riwayat revisi.
 
+## Catatan Akhir Dewan Juri
+
+Setelah skor final muncul, pilih **Buat catatan akhir juri** di bawah hasil debat. Fitur ini opsional dan tersedia di mode Manual maupun API.
+
+1. Klik **Salin prompt ulasan**. Prompt mencakup jawaban kedua peserta, referensi, skor akhir, serta skor dan komentar setiap juri per giliran. Saat menyalin ke AI lain, pastikan seluruh bahan tersebut boleh dibagikan.
+2. Tempel di percakapan AI baru. AI diminta menyusun satu ulasan bersama yang menjelaskan pertukaran argumen paling menentukan, kekuatan dan keterbatasan kedua pihak, serta saran konkret. Skor tetap mengikuti hasil Arena.
+3. Tempel jawaban lengkap atau unggah berkas teks UTF-8 `.txt` atau `.md` hingga 64 KB. Periksa hasilnya lalu klik **Simpan catatan**. Kode versi pada baris pertama dipakai untuk mencocokkan jawaban dan dihapus dari narasi. Jika kamu memasukkan teks tanpa kode, periksa sendiri kecocokannya dengan debat terbaru.
+
+Catatan dapat dibaca, disunting dan disalin dari debat yang tersimpan di browser. Jika argumen, referensi, skor atau komentar juri berubah, buat ulasan baru. Arena menyembunyikan catatan yang sudah tidak cocok dari tampilan dan ekspor. Langkah ini tidak memanggil API atau mengubah perhitungan nilai.
+
 ## Mengisi posisi dan persona dari topik
 
 Di Debat Manual maupun Debat Otomatis, ketik atau pilih topik. Di **Posisi & persona A/B**, pilih AI kustom lalu klik **Isi dengan AI**. Jika belum ada koneksi, gunakan **Tambah AI**. Mode manual tetap bisa dipakai tanpa API.
@@ -63,10 +73,11 @@ Di arena dan riwayat, buka **Naskah video & referensi** setelah menyimpan satu g
 | Unduhan | Isi |
 | --- | --- |
 | Video (.md) | Struktur babak, nama peserta, skor, dan ucapan untuk pengolah video Markdown. Referensi serta komentar juri dikeluarkan. |
+| Catatan juri (.txt) | Satu narasi penutup untuk kedua peserta. Tersedia setelah catatan disimpan, termasuk dari halaman riwayat. |
 | Suara (.txt) | Ucapan berurutan tanpa judul, nama pembicara, skor, komentar, atau daftar referensi. Untuk suara berbeda, pakai **Salin naskah** pada masing-masing giliran. |
 | Referensi (.txt) | Rujukan bersama dan catatan sumber per peserta dan babak, untuk ditinjau editor. |
 
-Ekspor Markdown lengkap menempatkan catatan sumber sebelum transkrip. JSON menyimpan naskah pada `content` dan sumber opsional pada `references` untuk giliran baru. Pada debat lama, periksa kembali sumber yang ditulis dalam kalimat biasa. Aplikasi mengenali format sitasi umum, tetapi tidak menulis ulang kalimat yang menyebut sumber secara langsung. Gunakan **Edit** untuk memindahkannya ke kolom referensi.
+Ekspor Markdown lengkap dan JSON menyertakan ulasan yang masih sesuai. Pada Markdown lengkap, ulasan dan catatan sumber berada sebelum transkrip. JSON menyimpan naskah pada `content` dan sumber opsional pada `references` untuk giliran baru. Pada debat lama, periksa kembali sumber yang ditulis dalam kalimat biasa. Aplikasi mengenali format sitasi umum, tetapi tidak menulis ulang kalimat yang menyebut sumber secara langsung. Gunakan **Edit** untuk memindahkannya ke kolom referensi.
 
 ---
 

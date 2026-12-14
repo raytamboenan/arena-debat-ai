@@ -124,4 +124,6 @@ export interface Debate {
   config: DebateConfig;
   turns: Turn[];
   status: DebateStatus;
+  /** One optional closing narration, bound to the current transcript and panel results. */
+  finalReview?: { version: string; text: string };
 }
