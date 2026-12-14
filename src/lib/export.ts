@@ -76,6 +76,7 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
   const sa = sideStats(debate, 0);
   const sb = sideStats(debate, 1);
   const progress = scoringProgress(debate);
+  const review = currentReview(debate);
   const scoreLabel = progress.complete ? (id ? "Skor akhir" : "Final score") : (id ? "Skor sementara" : "Provisional score");
   const judgeName = (jid: string) => config.judges.find((j) => j.id === jid)?.name ?? jid;
   const modeLabel =
@@ -118,10 +119,6 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
 
   // Keep all source notes outside the transcript for existing Markdown readers.
   if (version === "full") {
-    const review = currentReview(debate);
-    if (review) {
-      lines.push(`## ${id ? "Catatan Akhir Dewan Juri" : "Final Jury Review"}`, "", review, "");
-    }
     const sources = sharedSources(config);
     if (sources) {
       lines.push(`## ${id ? "Rujukan bersama dari pengguna" : "User-supplied source notes"}`, "");
@@ -145,6 +142,15 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
       lines.push(">");
     }
     lines.push("");
+  }
+  // Catatan akhir dibacakan moderator setelah seluruh giliran dan hasil debat.
+  // Karena itu, bagian ini disertakan pada ekspor Markdown lengkap maupun Video (.md).
+  if (review) {
+    lines.push(
+      `## ${id ? "Catatan Akhir Dewan Juri (Dibacakan Moderator)" : "Final Jury Review (Read by Moderator)"}`,
+      "",
+    );
+    lines.push(review, "");
   }
   return lines.join("\n");
 }
