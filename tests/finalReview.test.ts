@@ -167,3 +167,30 @@ test("revised speeches, references, comments or scores hide outdated reviews eve
     assert.throws(() => saveFinalReview(changed, reviewMarker(version) + "\n" + text, reviewVersion(changed)));
   }
 });
+
+for (const lang of ["id", "en"] as const) {
+  test(`${lang} · both Markdown downloads keep the entire moderator review after the last speaker`, () => {
+    const d = finished("manual", lang);
+    const heading = lang === "id" ? "Catatan Akhir Dewan Juri (Dibacakan Moderator)" : "Final Jury Review (Read by Moderator)";
+    const version = reviewVersion(d);
+    const script = "Mira opens.\r\n\r\n  ## Evidence\r\nDian answers.\n\n## Conclusions\nBoth make concessions.";
+    const saved = saveFinalReview(d, reviewMarker(version) + "\n" + script, version);
+    const last = d.turns.at(-1)!;
+    for (const kind of ["full", "video"] as const) {
+      const md = toMarkdown(saved, kind);
+      const parts = md.split(`## ${heading}\n\n`);
+      assert.equal(parts.length, 2);
+      const [debate, narration] = parts;
+      assert.equal(debate.trimEnd(), toMarkdown(d, kind).trimEnd());
+      assert.ok(debate.includes(last.content));
+      assert.doesNotMatch(debate, /Mira opens|Dian answers/);
+      // The video reader ends the moderator section as soon as it sees another level-two heading.
+      assert.doesNotMatch(narration, /^\s*## |\[\[ARENA-|Reference |Comment /m);
+      assert.match(narration, /Mira opens\.[\s\S]*Evidence[\s\S]*Dian answers\.[\s\S]*Conclusions[\s\S]*Both make concessions\.\s*$/);
+      if (kind === "full") assert.ok(debate.includes(last.judgements[0].comment));
+      else assert.doesNotMatch(debate, /Reference |Comment /);
+    }
+    assert.equal(currentReview(saved), script);
+    assert.equal(toSpeechText(saved), toSpeechText(d));
+  });
+}

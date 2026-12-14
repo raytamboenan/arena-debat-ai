@@ -34,6 +34,8 @@ Setelah skor final muncul, pilih **Buat catatan akhir juri** di bawah hasil deba
 2. Tempel di percakapan AI baru. AI diminta menyusun satu ulasan bersama yang menjelaskan pertukaran argumen paling menentukan, kekuatan dan keterbatasan kedua pihak, serta saran konkret. Skor tetap mengikuti hasil Arena.
 3. Tempel jawaban lengkap atau unggah berkas teks UTF-8 `.txt` atau `.md` hingga 64 KB. Periksa hasilnya lalu klik **Simpan catatan**. Kode versi pada baris pertama dipakai untuk mencocokkan jawaban dan dihapus dari narasi. Jika kamu memasukkan teks tanpa kode, periksa sendiri kecocokannya dengan debat terbaru.
 
+Untuk langsung membuat naskah video, pilih **Simpan & unduh .md**. Jika catatan sudah tersimpan, pilih **Unduh Markdown lengkap** di bawah catatan. Gunakan berkas ini untuk video lengkap karena memuat nilai dan komentar setiap juri per giliran. Pada generator v7.2.2, moderator membacakan catatan sekali setelah pengumuman hasil dalam mode penuh. Mode cuplikan melewati penutup.
+
 Catatan dapat dibaca, disunting dan disalin dari debat yang tersimpan di browser. Jika argumen, referensi, skor atau komentar juri berubah, buat ulasan baru. Arena menyembunyikan catatan yang sudah tidak cocok dari tampilan dan ekspor. Langkah ini tidak memanggil API atau mengubah perhitungan nilai.
 
 ## Mengisi posisi dan persona dari topik
@@ -72,12 +74,13 @@ Di arena dan riwayat, buka **Naskah video & referensi** setelah menyimpan satu g
 
 | Unduhan | Isi |
 | --- | --- |
-| Video (.md) | Struktur babak, nama peserta, skor, dan ucapan untuk pengolah video Markdown. Referensi serta komentar juri dikeluarkan. |
+| Markdown lengkap (.md) | Transkrip, nilai dan komentar per juri, referensi serta catatan akhir moderator jika sudah disimpan. Gunakan untuk membuat video lengkap. |
+| Video (.md) | Naskah ringkas dengan skor tiap giliran dan catatan akhir moderator jika tersedia. Rincian nilai dan komentar per juri di tiap giliran serta referensi tidak disertakan. |
 | Catatan juri (.txt) | Satu narasi penutup untuk kedua peserta. Tersedia setelah catatan disimpan, termasuk dari halaman riwayat. |
 | Suara (.txt) | Ucapan berurutan tanpa judul, nama pembicara, skor, komentar, atau daftar referensi. Untuk suara berbeda, pakai **Salin naskah** pada masing-masing giliran. |
 | Referensi (.txt) | Rujukan bersama dan catatan sumber per peserta dan babak, untuk ditinjau editor. |
 
-Ekspor Markdown lengkap dan JSON menyertakan ulasan yang masih sesuai. Pada Markdown lengkap, ulasan dan catatan sumber berada sebelum transkrip. JSON menyimpan naskah pada `content` dan sumber opsional pada `references` untuk giliran baru. Pada debat lama, periksa kembali sumber yang ditulis dalam kalimat biasa. Aplikasi mengenali format sitasi umum, tetapi tidak menulis ulang kalimat yang menyebut sumber secara langsung. Gunakan **Edit** untuk memindahkannya ke kolom referensi.
+Kedua jenis Markdown menempatkan **Catatan Akhir Dewan Juri (Dibacakan Moderator)** setelah giliran terakhir, terpisah dari ucapan peserta. Unduh ulang setelah menyimpan atau memperbarui ulasan. Markdown lengkap menempatkan referensi sebelum transkrip. JSON menyertakan ulasan yang masih sesuai, naskah pada `content` dan sumber opsional pada `references` untuk giliran baru. Pada debat lama, periksa kembali sumber yang ditulis dalam kalimat biasa. Aplikasi mengenali format sitasi umum, tetapi tidak menulis ulang kalimat yang menyebut sumber secara langsung. Gunakan **Edit** untuk memindahkannya ke kolom referensi.
 
 ---
 

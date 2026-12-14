@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { copyToClipboard } from "@/components/ManualWorkbench";
 import { IconCheck, IconCopy, IconDownload, IconEdit, IconUpload } from "@/components/icons";
 import { countWords } from "@/lib/debate";
-import { exportScript } from "@/lib/export";
+import { exportMarkdown, exportScript } from "@/lib/export";
 import { currentReview, readReview } from "@/lib/finalReview";
 import { fullFinalReviewPrompt } from "@/lib/prompts";
 import type { Debate } from "@/lib/types";
@@ -12,7 +12,7 @@ import type { Debate } from "@/lib/types";
 interface Props {
   debate: Debate;
   version: string;
-  onSave: (raw: string, version: string) => void;
+  onSave: (raw: string, version: string) => Debate;
 }
 
 export default function FinalReviewPanel({ debate, version, onSave }: Props) {
@@ -64,11 +64,12 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
     setMessage("");
   }
 
-  function save() {
+  function save(download: boolean) {
     try {
-      onSave(draft, version);
+      const updated = onSave(draft, version);
       finishEdit();
-      setMessage("Catatan tersimpan di riwayat debat.");
+      setMessage("Catatan tersimpan dan disertakan di akhir Markdown.");
+      if (download) exportMarkdown(updated);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -139,8 +140,11 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
             </span>
           </div>
           <div className="row">
-            <button id="save-review" type="button" className="btn btn--primary" disabled={reading || !draft.trim()} onClick={save}>
+            <button id="save-review" type="button" className="btn btn--primary" disabled={reading || !draft.trim()} onClick={() => save(false)}>
               <IconCheck size={15} /> {saved ? "Simpan perubahan" : "Simpan catatan"}
+            </button>
+            <button id="save-review-md" type="button" className="btn" disabled={reading || !draft.trim()} onClick={() => save(true)}>
+              <IconDownload size={15} /> Simpan &amp; unduh .md
             </button>
             {saved && <button type="button" className="btn btn--ghost" disabled={reading} onClick={finishEdit}>Batal</button>}
           </div>
@@ -149,6 +153,9 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
         <>
           <div className="jury-review__text">{saved}</div>
           <div className="row">
+            <button id="download-review-md" type="button" className="btn btn--sm btn--primary" onClick={() => exportMarkdown(debate)}>
+              <IconDownload size={14} /> Unduh Markdown lengkap
+            </button>
             <button id="copy-review" type="button" className="btn btn--sm" onClick={() => copy("review")}>
               <IconCopy size={14} /> Salin narasi
             </button>
@@ -161,6 +168,7 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
             </button>
             <span className="hint">{countWords(saved)} kata</span>
           </div>
+          <span className="hint">Markdown lengkap memuat nilai tiap juri dan catatan ini untuk dibacakan moderator setelah pengumuman hasil.</span>
         </>
       )}
       {error && <div role="alert" className="turn__error">{error}</div>}

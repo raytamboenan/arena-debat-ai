@@ -69,6 +69,12 @@ export function toReferenceText(debate: Debate) {
   ].filter(Boolean).join("\n\n");
 }
 
+// The video reader starts a new section at every "## ". Keep subheadings
+// from an uploaded Markdown review inside the moderator's closing narration.
+function moderatorMarkdown(text: string) {
+  return text.replace(/^[ \t]*##[ \t]+(.+)$/gm, "**$1**");
+}
+
 export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
   const { config } = debate;
   const id = config.language === "id";
@@ -143,14 +149,13 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
     }
     lines.push("");
   }
-  // Catatan akhir dibacakan moderator setelah seluruh giliran dan hasil debat.
-  // Karena itu, bagian ini disertakan pada ekspor Markdown lengkap maupun Video (.md).
   if (review) {
     lines.push(
       `## ${id ? "Catatan Akhir Dewan Juri (Dibacakan Moderator)" : "Final Jury Review (Read by Moderator)"}`,
       "",
+      moderatorMarkdown(review),
+      "",
     );
-    lines.push(review, "");
   }
   return lines.join("\n");
 }

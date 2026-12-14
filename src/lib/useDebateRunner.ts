@@ -245,6 +245,8 @@ export function useDebateRunner(initial: Debate) {
   const setFinalReview = useCallback(
     (raw: string, version: string) => {
       update((d) => saveFinalReview(d, raw, version), true);
+      // A same-click download must use the saved review before React re-renders.
+      return ref.current;
     },
     [update],
   );
