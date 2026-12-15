@@ -62,6 +62,7 @@ export interface DebateConfig {
   sources?: { topic: string; text: string };
   language: Lang;
   rounds: number;
+  moderator?: { topic: string; language: Lang; text: string };
   qa?: { topic: string; language: Lang; questions: string[] };
   /** Base duration in seconds, also used for rebuttals in older debates. */
   speakingSeconds?: number;

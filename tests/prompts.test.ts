@@ -146,3 +146,28 @@ test("actual API dispatch matches the manual prompt for a rebuttal and its judge
   ]);
   assert.ok(!prompts.join("").includes(endpoint.apiKey));
 });
+
+import { preparationPrompt, parseModerator } from "../src/lib/preparation";
+import { evidenceError, splitSpeech } from "../src/lib/speech";
+
+test("research, moderator and evidence requirements in every mode", () => {
+  for (const mode of ["qa", "manual", "api"] as const) {
+    const cfg = defaultConfig(mode);
+    cfg.topic = "Uji industri";
+    cfg.sources = {topic: cfg.topic, text: "Tabel industri uji"};
+    assert.match(preparationPrompt(cfg, false).prompt, /poin persentase/);
+    assert.match(preparationPrompt(cfg, true).prompt, /Tabel industri uji/);
+    const questions = mode === "qa" ? ["A?", "B?", "C?"] : [];
+    Object.assign(cfg, parseModerator(cfg, JSON.stringify({opening: "Pengantar uji", questions})));
+    assert.match(toMarkdown(createDebate(cfg)), /Pengantar uji/);
+    const step = buildSchedule(cfg).find(s => s.phase === "rebuttal")!;
+    const {system,prompt} = debaterPrompt(cfg, [], step);
+    assert.match(system, /statistik relevan/);
+    assert.match(prompt, /Wajib: setelah ucapan tulis \[\[REFERENSI\]\]/);
+    assert.match(prompt, /Tabel industri uji/);
+    if (mode === "qa") assert.throws(()=>parseModerator(cfg, '{"opening":"X","questions":[]}'));
+  }
+  assert.ok(evidenceError(splitSpeech("Bandingkan sendiri.")));
+  assert.ok(evidenceError(splitSpeech("Klaim.\n[[REFERENSI]]\nTidak ada.")));
+  assert.equal(evidenceError(splitSpeech("Klaim.\n[[REFERENSI]]\nTabel dan temuan uji.")), "");
+});

@@ -139,7 +139,7 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
   }
   lines.push(`## ${id ? "Transkrip" : "Transcript"}`, "");
   const qa = config.mode === "qa";
-  if (qa) lines.push(id ? "## Moderator · Pembukaan" : "## Moderator · Opening", "", moderatorMarkdown(welcome(config)), "");
+  if (welcome(config)) lines.push(id ? "## Moderator · Pembukaan" : "## Moderator · Opening", "", moderatorMarkdown(welcome(config)), "");
   for (const [index, t] of debate.turns.entries()) {
     if (t.status !== "done") continue;
     if (qa && index % 4 === 0) {

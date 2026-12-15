@@ -64,13 +64,17 @@ Debat baru menyediakan 2 menit per sanggahan (sekitar 260–330 kata). Di **Form
 
 Peserta menanggapi klaim terkuat dari giliran terakhir lawan. Hingga enam ronde tersedia untuk menguji klaim utama, kualitas bukti, premis tersembunyi, keberatan terbuka, penjelasan alternatif, dan batas posisi sendiri. Ronde sanggahan terakhir selalu meminta penyelesaian sengketa utama, berapa pun jumlah ronde yang dipilih.
 
-Di **Rujukan bersama**, tempel identitas sumber, temuan atau kutipan, dan konteksnya. Kedua peserta dan juri menerima bahan yang sama. Rujukan disimpan dalam draf dan riwayat serta ikut diekspor. Saat topik berubah, tinjau kembali rujukan sebelum menggunakannya untuk topik baru.
+Buka **Riset & naskah moderator** di ketiga mode setelah mengisi topik, peserta dan jumlah babak. Salin prompt riset ke AI dengan akses pencarian, atau kirim ke API pilihan dengan tombol yang disediakan. Periksa sumber, angka, periode dan pembanding sebelum menekan **Terapkan riset**. Tombol API memakai kuota dan mengirim isi prompt ke penyedia yang dipilih. Akses pencarian bergantung pada penyedia.
+
+Pilih **2. Moderator** untuk membuat pembukaan dan pertanyaan Tanya Jawab dari hasil riset. Tempel JSON moderator, terapkan, lalu tinjau pembukaan dan pertanyaan. Ulangi jika mengubah posisi peserta atau topik.
+
+Di **Rujukan bersama**,  tempel identitas sumber, temuan atau kutipan, dan konteksnya. Kedua peserta dan juri menerima bahan yang sama. Rujukan disimpan dalam draf dan riwayat serta ikut diekspor. Saat topik berubah, tinjau kembali rujukan sebelum menggunakannya untuk topik baru.
 
 Ketiga mode memakai pedoman bukti dan bobot penilaian yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
 
 ## Menyiapkan naskah video
 
-Di mode manual, tempel seluruh jawaban AI dalam satu kolom. Ucapan ditulis lebih dulu. Jika ada sumber, AI diminta menaruh `[[REFERENSI]]` (atau `[[REFERENCES]]` dalam bahasa Inggris) pada baris tersendiri, lalu menuliskan sumber yang mendukung tiap klaim. Jawaban tanpa sumber tetap diterima. Mode API memisahkan kedua bagian dengan cara yang sama.
+Di mode manual, tempel seluruh jawaban AI dalam satu kolom. Ucapan ditulis lebih dulu. Untuk pembukaan peserta, jawaban dan sanggahan, AI diminta menaruh `[[REFERENSI]]` (atau `[[REFERENCES]]` dalam bahasa Inggris) pada baris tersendiri, lalu menuliskan sumber yang mendukung tiap klaim. Catatan bukti wajib diisi kecuali pada penutup dan simulasi Demo. Penalaran murni perlu mencantumkan premis dan langkah inferensi. Pemeriksaan struktur tidak menjamin kebenaran isi. Jika catatan kosong, mode API menghentikan giliran sebelum penilaian. Klik Lanjutkan untuk meminta ulang. Mode API memisahkan kedua bagian dengan cara yang sama.
 
 Hanya ucapan yang dihitung untuk estimasi waktu dan disalin lewat **Salin naskah**. Peserta berikutnya dan juri juga menerima catatan sumber dengan label terpisah. Mengedit naskah atau referensi mengarsipkan penilaian lama dan membuka penilaian ulang.
 

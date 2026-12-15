@@ -129,6 +129,13 @@ export function debaterPrompt(cfg: DebateConfig, prior: Turn[], step: ScheduleSt
     me.persona && (id ? `Gaya bicara — ${me.persona}` : `Speaking style — ${me.persona}`),
     dataRules[cfg.language],
     step.phase !== "closing" && evidenceRules[cfg.language],
+    step.phase !== "closing" && (id
+      ? `Buktikan klaim sekarang. Pilih satu sengketa penting. Nyatakan kesimpulan, paparkan temuan konkret dalam ucapan, uraikan mekanisme dan jelaskan mengapa bukti itu menguatkan atau membatasi kesimpulan. Untuk sanggahan, uji klaim terkuat lawan dengan bukti tandingan atau perhitungan ulang dan jelaskan bagian yang masih bertahan.
+Untuk tren, besaran atau perbandingan kuantitatif wajib sebut statistik relevan dalam ucapan: angka, satuan, periode, populasi dan pembanding sepadan. Hitung selisih bila bermakna. Bedakan persen dari poin persentase, nilai riil dari nominal, pangsa dari pertumbuhan. Uji penjelasan alternatif. Jangan menarik sebab akibat hanya dari urutan waktu.
+Utamakan bahan riset yang relevan. Bila bisa menelusuri, periksa sumber primer. Jika bukti tidak cukup, tinggalkan klaim yang tidak terbukti dan analisis temuan lain yang dapat ditelusuri atau tunjukkan secara konkret cacat inferensi dari premis lawan. Jangan mengakhiri dengan janji memeriksa data, daftar data yang dibutuhkan, atau tantangan agar lawan mencari sendiri. Jangan menebak angka. Untuk argumen nonempiris gunakan petikan berkonteks atau demonstrasi logis dan contoh tandingan.`
+      : `Prove the point now. State a conclusion, speak the concrete finding, explain its mechanism and limits. In rebuttal test the strongest opposing claim with counterevidence or a recalculation and say what survives.
+Quantitative comparisons require spoken statistics: values, units, periods, populations and comparable baselines. Calculate meaningful differences. Distinguish percent from percentage points, real from nominal, share from growth. Test alternatives. Timing alone cannot establish causation.
+Prefer relevant supplied research. Check primary sources if browsing is available. When evidence is insufficient, drop the unsupported claim and analyze a traceable alternative or demonstrate a specific flaw using the opponent's premises. Never guess figures, defer verification or ask the opponent to find the data. For nonempirical reasoning give a contextual passage or explicit proof and counterexample.`),
     step.phase === "answer"
       ? id
         ? "Jawablah moderator dalam bahasa Indonesia lisan yang alami. Gunakan kalimat pendek. Pertahankan fakta, angka dan konteks penting. Pisahkan identitas sumber, tahun terbit, tautan dan sitasi dari ucapan. Nama dan tahun yang menjadi pokok perdebatan boleh diucapkan."
@@ -143,9 +150,9 @@ export function debaterPrompt(cfg: DebateConfig, prior: Turn[], step: ScheduleSt
     assignment(cfg, step),
     id
       ? `Tulis ucapan saja terlebih dahulu, tanpa label, judul atau Markdown. Tuntaskan kalimat penutup. Batas waktu dan jumlah kata hanya berlaku untuk ucapan.
-Jika memakai sumber, setelah ucapan tulis ${referenceMarker.id} persis di baris tersendiri. Di bawahnya tulis satu catatan per sumber berisi klaim yang didukung, penulis atau lembaga, judul atau bagian teks, serta tahun jika diketahui. Cantumkan tautan hanya jika pasti. Bagian ini hanya untuk juri dan editor. Jika tidak memakai sumber, akhiri setelah ucapan.`
+${step.phase === "closing" ? "Jika merujuk bukti terdahulu," : "Wajib:"} setelah ucapan tulis ${referenceMarker.id} persis di baris tersendiri. Di bawahnya tulis satu catatan per sumber berisi klaim yang didukung, penulis atau lembaga, judul atau bagian teks, serta tahun jika diketahui. Cantumkan tautan hanya jika pasti. Bagian ini hanya untuk juri dan editor. Untuk penalaran murni, tulis premis, langkah inferensi dan contoh uji dalam catatan.`
       : `Write only the spoken words first, without a label, heading or Markdown. Finish the last sentence. The time and word targets apply to speech alone.
-If you used sources, then write exactly ${referenceMarker.en} on a separate line. Below it, give one note per source with the supported claim, author or institution, title or passage and year if known. Include a link only if certain. These notes are for judges and editors only. If no sources were used, stop after the speech.`,
+${step.phase === "closing" ? "If citing prior evidence," : "Required:"} write exactly ${referenceMarker.en} on a separate line. Below it, give one note per source with the supported claim, author or institution, title or passage and year if known. Include a link only if certain. These notes are for judges and editors only. For pure reasoning document premises, inference and a test case in the notes.`,
   ].join("\n\n");
   return { system, prompt };
 }
@@ -179,6 +186,9 @@ function judgeRules(lang: Lang) {
     id
       ? "Untuk bukti, periksa keterlacakan, relevansi temuan dan batas kesimpulan. Cocokkan klaim dengan kutipan yang tersedia. Bedakan data, tafsir, dan penalaran. Nilai rendah klaim faktual tanpa dasar atau kutipan yang menyimpang. Sumber yang belum terverifikasi belum tentu palsu. Gunakan standar bukti yang sesuai dengan topik."
       : "For evidence, check traceability, relevance of findings and limits of the inference. Compare claims with available excerpts. Distinguish data, interpretation and reasoning. Mark down unsupported factual claims or misquotes. An unverified reference is not necessarily false. Match the evidence standard to the topic.",
+    id
+      ? "Uji apakah temuan benar-benar diucapkan dan mendukung klaim. Periksa satuan, periode, pembanding, hitungan dan tafsir kausal. Turunkan nilai bukti untuk janji mencari data, angka tanpa dasar, atau daftar pustaka tanpa temuan. Dalam sanggahan nilai apakah bukti mengubah kesimpulan lawan. Jangan menuntut statistik untuk klaim nonkuantitatif."
+      : "Check whether the finding was spoken and supports the claim. Check units, periods, comparators, arithmetic and causal interpretation. Mark down deferred verification, unsupported figures and bibliographies without findings. Assess whether rebuttal evidence changes the opposing conclusion. Do not demand statistics for nonquantitative claims.",
     id
       ? "Berikan skor mentah bilangan bulat 0–100 untuk semua indikator, termasuk yang berbobot 0%. Aplikasi menghitung bobotnya. Skor 50 berarti biasa, 70 baik, 85 ke atas sangat kuat. Isi comment dengan 1–2 kalimat Bahasa Indonesia yang menunjuk klaim spesifik dan alasan penilaian. Balas hanya satu objek JSON valid mengikuti struktur ini."
       : "Return raw integer scores from 0–100 for all criteria, including those weighted at 0%. The app applies the weights. Score 50 for average, 70 for good, 85+ for excellent. In comment, identify a specific claim and justify the score in 1–2 English sentences. Return only one valid JSON object in this shape.",
@@ -307,12 +317,12 @@ export function fullFinalReviewPrompt(debate: Debate) {
     "Tulis satu Catatan Akhir Dewan Juri untuk kedua peserta sebagai narasi penutup video debat. Gunakan satu suara kolektif yang netral. Skor dan hasil sudah final. Jangan menilai ulang atau mengubah pemenang.",
     "Baca seluruh jawaban peserta secara berurutan. Jadikan isi argumen sebagai dasar utama. Padukan penilaian semua juri dan periksa komentarnya terhadap naskah. Jika penilaian berbeda, jelaskan nuansanya tanpa mengarang kesepakatan. Jangan mengarang komentar yang kosong.",
     "Tunjukkan satu pertukaran yang menentukan. Sebut babaknya, parafrasekan klaim spesifik dan cara lawan menjawab atau melewatkannya. Jelaskan pengaruhnya terhadap hasil. Untuk masing-masing peserta, tunjukkan kekuatan, keterbatasan dan satu saran konkret yang didukung isi debat. Perhatikan ketepatan bukti, logika dan ketajaman sanggahan sesuai indikator yang tersedia.",
-    "Bedakan ucapan dari catatan rujukan yang tidak dibacakan. Hindari menyalin komentar, membuat daftar skor, menyebut identitas juri, menyertakan sitasi atau menambahkan fakta dari luar debat.",
+    "Sebut satu temuan penentu beserta konteksnya bila tersedia. Tunjukkan jika klaim penting hanya berupa janji pembuktian. Bedakan ucapan dari catatan rujukan yang tidak dibacakan. Hindari menyalin komentar, membuat daftar skor, menyebut identitas juri, menyertakan sitasi atau menambahkan fakta dari luar debat.",
   ] : [
     "Write one joint final jury review covering both participants as closing narration for a debate video. Use a neutral collective voice. The scores and result are final. Do not rescore or change the outcome.",
     "Read all turns in order. Ground the review primarily in the speakers’ actual arguments. Synthesize all judges’ assessments and check comments against the transcript. Acknowledge disagreement without inventing consensus or missing comments.",
     "Identify a decisive exchange. Name the round, paraphrase a specific claim and explain how the opponent answered or missed it and why that mattered. For each participant, give a strength, a limitation and a concrete improvement supported by the debate. Consider evidence, reasoning and rebuttal quality in light of the supplied criteria.",
-    "Distinguish spoken claims from unspoken source notes. Avoid copying comments, listing scores, naming judges, including citations or adding outside facts.",
+    "Identify a decisive finding in context when available. Flag any key claim left as a promise to prove later. Distinguish spoken claims from unspoken source notes. Avoid copying comments, listing scores, naming judges, including citations or adding outside facts.",
   ];
   return [
     ...instructions,

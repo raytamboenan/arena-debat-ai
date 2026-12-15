@@ -51,6 +51,8 @@ export function validQA(cfg: DebateConfig) {
 }
 
 export function welcome(cfg: DebateConfig) {
+  if (cfg.moderator?.topic === cfg.topic.trim() && cfg.moderator.language === cfg.language && typeof cfg.moderator.text === "string") return cfg.moderator.text;
+  if (cfg.mode !== "qa") return "";
   const [a, b] = cfg.debaters;
   return cfg.language === "id"
     ? `Selamat datang di Arena Debat. Topik kita kali ini, “${cfg.topic}”. Saya perkenalkan ${a.name}, dengan pendirian “${a.stance}”, dan ${b.name}, dengan pendirian “${b.stance}”. Dalam ${cfg.rounds} babak, kedua peserta akan menjawab pertanyaan yang sama, lalu masing-masing menyanggah satu kali. Mari kita mulai.`

@@ -231,7 +231,7 @@ function ArenaView({ initial }: { initial: Debate }) {
             </div>
           )}
 
-          {isQA && (
+          {welcome(config) && (
             <section className="card card__body qa-moderator">
               <div className="eyebrow">Moderator · Pembukaan dan perkenalan</div>
               <p>{welcome(config)}</p>

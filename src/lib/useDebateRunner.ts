@@ -10,10 +10,10 @@ import {
 import { buildSchedule, uid } from "./debate";
 import { saveFinalReview } from "./finalReview";
 import { applyManualBatch, canJudgeManual } from "./manualScoring";
-import { toSnapshot } from "./providers";
+import { DEMO_ENDPOINT_ID, toSnapshot } from "./providers";
 import { recordJudgement, reviseArgument } from "./revisions";
 import { reconcileResult, validJudgements } from "./scoring";
-import { previewSpeech } from "./speech";
+import { evidenceError, previewSpeech } from "./speech";
 import { getEndpoints, saveDebate } from "./storage";
 import type { Debate, Debater, JudgeScore, Speech, Turn } from "./types";
 
@@ -163,6 +163,9 @@ export function useDebateRunner(initial: Debate) {
           }));
         });
         if (ac.signal.aborted) throw new Error("Dihentikan.");
+        if (step.phase !== "closing" && cfg.debaters[step.side].endpointId !== DEMO_ENDPOINT_ID && evidenceError(speech)) {
+          throw new Error(evidenceError(speech) + " Klik Lanjutkan untuk meminta ulang giliran ini.");
+        }
         patchTurn(turn.id, (t) => ({ ...t, queued: false, statusNote: undefined, ...speech, status: "done" }), true);
         currentId = null;
         pending.push(judgeTurn(turn.id, undefined, ac.signal));

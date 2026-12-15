@@ -11,7 +11,7 @@ import {
   wordRange,
 } from "@/lib/debate";
 import { fullManualDebaterPrompt, turnFocus } from "@/lib/prompts";
-import { referenceMarker, splitSpeech } from "@/lib/speech";
+import { evidenceError, referenceMarker, splitSpeech } from "@/lib/speech";
 import type { DebateConfig, ScheduleStep, Speech, Turn } from "@/lib/types";
 
 export async function copyToClipboard(text: string): Promise<boolean> {
@@ -93,6 +93,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
       setErr("Isi naskah lisan sebelum menyimpan giliran. Referensi saja belum cukup.");
       return;
     }
+    if (step.phase !== "closing" && evidenceError(speech)) { setErr(evidenceError(speech)); return; }
     setErr("");
     setTimerRunning(false);
     onSubmitTurn(speech);

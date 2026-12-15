@@ -1,5 +1,6 @@
 "use client";
 
+import Preparation from "@/components/Preparation";
 import { QA_TIMES, QA_ROUNDS, validQA, question } from "@/lib/qa";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -517,12 +518,12 @@ export default function SetupPage() {
               />
 
               <div className="field" style={{ marginTop: 16 }}>
+                <Preparation key={JSON.stringify([cfg.topic, cfg.language, cfg.rounds, cfg.mode])} cfg={cfg} endpoints={ai.endpoints} set={set} />
                 <label htmlFor="shared-sources">Rujukan bersama (opsional)</label>
                 <textarea
                   id="shared-sources"
                   className="textarea"
                   rows={3}
-                  maxLength={4000}
                   value={sourceText}
                   onChange={(e) => setSources(e.target.value)}
                   aria-describedby="sources-hint"

@@ -73,3 +73,11 @@ export function speechOf(turn: Speech): Speech {
 export function previewSpeech(raw: string): string {
   return splitSpeech(raw.replace(/\[{1,2}[\w \t]*\]?$/, "")).content;
 }
+
+// Structural check only. Source quality and the inference remain for the judges.
+export function evidenceError(speech: Speech) {
+  const notes = speech.references?.trim();
+  if (!notes || /^(?:-|n\/?a|none|tidak ada|tanpa sumber|tidak tersedia|nihil)[.! ]*$/i.test(notes))
+    return "Catatan bukti belum ada. Minta AI menyertakan temuan dan sumber atau dasar penalaran setelah [[REFERENSI]] / [[REFERENCES]].";
+  return "";
+}

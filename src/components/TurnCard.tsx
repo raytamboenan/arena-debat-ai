@@ -14,7 +14,7 @@ import { fullManualJudgePrompt } from "@/lib/prompts";
 import { participantSubtitle } from "@/lib/providers";
 import { needsReassessment } from "@/lib/revisions";
 import { fmt, parseJudgementText, phaseWeights, turnScore, validateJudgement } from "@/lib/scoring";
-import { speechOf, splitSpeech } from "@/lib/speech";
+import { evidenceError, speechOf, splitSpeech } from "@/lib/speech";
 import type { DebateConfig, JudgeScore, Speech, Turn } from "@/lib/types";
 
 interface Props {
@@ -44,6 +44,7 @@ export default function TurnCard({
   const [draftRefs, setDraftRefs] = useState(speech.references ?? "");
   const [copyStatus, setCopyStatus] = useState("");
   const draft = splitSpeech(draftText, draftRefs);
+  const missingEvidence = turn.phase !== "closing" && speech.references && evidenceError(draft);
   const changed = draft.content !== speech.content || draft.references !== speech.references;
 
   const weights = phaseWeights(config.criteria, turn.phase);
@@ -169,6 +170,7 @@ export default function TurnCard({
               value={draftRefs}
               onChange={(e) => setDraftRefs(e.target.value)}
             />
+            {missingEvidence && <p className="turn__error">{missingEvidence}</p>}
             {doneJudges > 0 && (
               <p className="score-info">
                 Mengubah naskah atau referensi akan mengarsipkan skor dan komentar lama. Semua juri perlu menilai ulang giliran ini.
@@ -178,7 +180,7 @@ export default function TurnCard({
               <button
                 type="button"
                 className="btn btn--sm"
-                disabled={!onEditTurn || !draft.content || !changed}
+                disabled={!onEditTurn || !draft.content || !!missingEvidence || !changed}
                 onClick={() => {
                   onEditTurn?.(turn.id, draft);
                   setEditingText(false);
