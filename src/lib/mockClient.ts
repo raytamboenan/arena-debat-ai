@@ -69,7 +69,7 @@ export function mockDebaterStream(cfg: DebateConfig, step: ScheduleStep, turnInd
     const fill = (s: string) =>
       s.replace("{stance}", me.stance).replace("{opp}", opp.name).replace("{topic}", cfg.topic);
     const body = [0, 1, 2].map((i) => fill(pick(t.body, seed + i * 2)));
-    const text = [fill(pick(t[step.phase], seed)), body.slice(0, 2).join(" "), body[2] + " " + pick(t.end, seed)].join(
+    const text = [fill(pick(t[step.phase === "answer" ? "opening" : step.phase], seed)), body.slice(0, 2).join(" "), body[2] + " " + pick(t.end, seed)].join(
       "\n\n",
     );
     for (const word of text.split(/(\s+)/)) {

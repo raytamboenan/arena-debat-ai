@@ -1772,7 +1772,7 @@ details.disclosure[open] > summary .chev {
 
 .mode-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 22px;
   align-items: stretch;
 }
@@ -1797,6 +1797,13 @@ details.disclosure[open] > summary .chev {
   background:
     radial-gradient(120% 80% at 0% 0%, var(--gold-soft), transparent 62%),
     linear-gradient(180deg, var(--surface), var(--bg-2));
+}
+
+@media (max-width: 1000px) {
+  .mode-grid { grid-template-columns: 1fr; }
+}
+.mode-card--qa, .qa-moderator {
+  background: linear-gradient(135deg, var(--a-soft), var(--surface) 75%);
 }
 
 .mode-card--api {

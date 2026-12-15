@@ -2,6 +2,7 @@ import { buildSchedule } from "./debate";
 import type { Criterion, Debate, DebateConfig, JudgeScore, Phase, Turn } from "./types";
 
 const WEIGHTS: Record<Phase, Record<string, number>> = {
+  answer:   { logic: 30, evidence: 30, rebuttal:  0, clarity: 20, persuasion: 20 },
   opening:  { logic: 30, evidence: 30, rebuttal:  0, clarity: 20, persuasion: 20 },
   rebuttal: { logic: 25, evidence: 25, rebuttal: 30, clarity: 10, persuasion: 10 },
   closing:  { logic: 25, evidence: 20, rebuttal: 20, clarity: 15, persuasion: 20 },
@@ -125,7 +126,7 @@ export function reconcileResult(debate: Debate): Debate {
   const complete = scoringProgress(debate).complete;
   if (complete) return { ...debate, status: "finished" };
   if (debate.status !== "finished") return debate;
-  return { ...debate, status: debate.config.mode === "manual" ? "running" : "stopped" };
+  return { ...debate, status: debate.config.mode !== "api" ? "running" : "stopped" };
 }
 
 export function turnScore(turn: Turn, cfg: DebateConfig) {
@@ -157,4 +158,10 @@ export function sideStats(debate: Debate, side: 0 | 1) {
     id, mean(rows.filter(({ weights }) => weights?.[id] !== 0).map(({ vote }) => vote.scores[id])),
   ]));
   return { total: mean(rows.map(({ units }) => units), scale), perJudge, perCriterion };
+}
+
+export function roundScores(debate: Debate, round: number) {
+  const turns = debate.turns.filter(t => t.round === round);
+  if (turns.length !== 4 || turns.some(t => t.status !== "done" || !Number.isFinite(turnScore(t, debate.config)))) return null;
+  return ([0, 1] as const).map(side => sideStats({ ...debate, turns }, side).total);
 }

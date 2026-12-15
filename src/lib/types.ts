@@ -1,6 +1,6 @@
 export type Lang = "id" | "en";
 
-export type DebateMode = "manual" | "api";
+export type DebateMode = "manual" | "api" | "qa";
 
 export type ApiFormat = "openai" | "gemini" | "anthropic" | "mock";
 
@@ -62,6 +62,7 @@ export interface DebateConfig {
   sources?: { topic: string; text: string };
   language: Lang;
   rounds: number;
+  qa?: { topic: string; language: Lang; questions: string[] };
   /** Base duration in seconds, also used for rebuttals in older debates. */
   speakingSeconds?: number;
   rebuttalSeconds?: number;
@@ -72,7 +73,7 @@ export interface DebateConfig {
   criteria: Criterion[];
 }
 
-export type Phase = "opening" | "rebuttal" | "closing";
+export type Phase = "answer" | "opening" | "rebuttal" | "closing";
 
 export interface ScheduleStep {
   side: 0 | 1;

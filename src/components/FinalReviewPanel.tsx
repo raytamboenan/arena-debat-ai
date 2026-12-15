@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { copyToClipboard } from "@/components/ManualWorkbench";
 import { IconCheck, IconCopy, IconDownload, IconEdit, IconUpload } from "@/components/icons";
+import { SUMMARY_WORDS } from "@/lib/qa";
 import { countWords } from "@/lib/debate";
 import { exportMarkdown, exportScript } from "@/lib/export";
 import { currentReview, readReview } from "@/lib/finalReview";
@@ -133,6 +134,7 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
               onChange={(e) => { setDraft(e.target.value); setError(""); setMessage(""); }}
               aria-describedby="review-help"
             />
+            <span className="hint">{countWords(draft.trim().replace(/^\[\[ARENA-[^\]]+\]\]/, ""))}/{SUMMARY_WORDS} kata · Maksimal 1 menit pada 120 kata per menit.</span>
             <span id="review-help" className="hint">
               {draft.trim() && !draft.trim().startsWith("[[ARENA-") && draft !== saved
                 ? "Teks tanpa kode versi. Pastikan isi ulasan sesuai dengan debat dan skor terbaru."

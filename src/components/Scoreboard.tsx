@@ -53,8 +53,8 @@ export default function Scoreboard({ debate }: { debate: Debate }) {
         </div>
         {!finished && (
           <p className="score-info">
-            {config.mode === "manual" && debate.turns.length < progress.totalTurns
-              ? "Penilaian dibuka setelah kedua peserta menyampaikan penutup. Setiap juri menilai semua giliran sekaligus."
+            {config.mode !== "api" && debate.turns.length < progress.totalTurns
+              ? "Penilaian dibuka setelah giliran terakhir selesai. Setiap juri menilai semua giliran sekaligus."
               : `${progress.completeTurns} dari ${progress.totalTurns} giliran sudah dinilai semua juri. Hanya giliran lengkap yang dihitung.`}
           </p>
         )}

@@ -1,3 +1,4 @@
+import { question, SUMMARY_WORDS } from "./qa";
 import { phaseLabel, sharedSources, turnSeconds, wordRange } from "./debate";
 import { reviewMarker, reviewVersion } from "./finalReview";
 import { manualJudgeTemplate, turnCode } from "./manualScoring";
@@ -24,7 +25,13 @@ const rebuttalFocus: Record<Lang, string[]> = {
   ],
 };
 
-export function turnFocus(step: ScheduleStep, lang: Lang) {
+export function turnFocus(step: ScheduleStep, lang: Lang, qa = false) {
+  if (step.phase === "answer") return lang === "id"
+    ? "Jawab langsung pertanyaan moderator. Jelaskan alasan, bukti spesifik dan batas kesimpulan. Simpan sanggahan untuk sesi berikutnya."
+    : "Answer the moderator directly with reasoning, specific evidence and limitations. Save rebuttals for later.";
+  if (qa) return lang === "id"
+    ? "Ini satu-satunya kesempatan menyanggah dalam babak ini. Tanggapi klaim terkuat dalam jawaban lawan secara akurat, uji bukti atau asumsinya, lalu jelaskan dampaknya terhadap jawaban atas pertanyaan moderator."
+    : "This is your only rebuttal this round. Represent the strongest claim in the opposing answer fairly, test its evidence or assumptions and explain how that affects the answer to the moderator’s question.";
   if (step.phase === "opening") return lang === "id"
     ? "Definisikan istilah kunci dan jelaskan apa yang perlu dibuktikan. Bangun satu atau dua alasan utama dari premis dan bukti hingga kesimpulan. Jangan mengarang keberatan lawan."
     : "Define the key terms and state what you must prove. Build one or two arguments from premises and evidence to a conclusion. Do not invent objections.";
@@ -57,10 +64,15 @@ function quotedSpeech(turn: Speech, lang: Lang) {
 }
 
 /** Both roles see only current speeches. Prior ratings and superseded drafts stay private. */
+function questionHeading(cfg: DebateConfig, round: number) {
+  return (cfg.language === "id" ? "Moderator · Babak " : "Moderator · Round ") + round + " — " + question(cfg, round);
+}
+
 function context(cfg: DebateConfig, prior: Turn[], step: ScheduleStep) {
   const id = cfg.language === "id";
   const sources = sharedSources(cfg);
-  const turns = prior.filter((t) => t.status === "done" && t.content.trim());
+  const turns = prior.filter((t) => t.status === "done" && t.content.trim() &&
+    (cfg.mode !== "qa" || (step.phase === "rebuttal" && t.round === step.round)));
   const latest = turns.map((t) => t.side).lastIndexOf(step.side === 0 ? 1 : 0);
   const transcript = turns.map((t, i) => {
     const label = i === latest ? (id ? " · GILIRAN TERAKHIR LAWAN" : " · LATEST OPPONENT TURN") : "";
@@ -68,6 +80,7 @@ function context(cfg: DebateConfig, prior: Turn[], step: ScheduleStep) {
   });
   return [
     sources && (id ? "Bahan rujukan bersama (belum diverifikasi)" : "Shared source notes (unverified)") + "\n" + quote(sources),
+    cfg.mode === "qa" && questionHeading(cfg, step.round),
     id ? "Transkrip berurutan" : "Transcript in order",
     transcript.join("\n\n") || (id ? "(Belum ada giliran.)" : "(No prior turns.)"),
   ].filter(Boolean).join("\n\n");
@@ -81,6 +94,7 @@ function timing(cfg: DebateConfig, step: ScheduleStep) {
 }
 
 function assignment(cfg: DebateConfig, step: ScheduleStep) {
+  if (cfg.mode === "qa") return turnFocus(step, cfg.language, true);
   const focus = turnFocus(step, cfg.language);
   if (step.phase !== "rebuttal") return focus;
   const id = cfg.language === "id";
@@ -115,7 +129,11 @@ export function debaterPrompt(cfg: DebateConfig, prior: Turn[], step: ScheduleSt
     me.persona && (id ? `Gaya bicara — ${me.persona}` : `Speaking style — ${me.persona}`),
     dataRules[cfg.language],
     step.phase !== "closing" && evidenceRules[cfg.language],
-    id
+    step.phase === "answer"
+      ? id
+        ? "Jawablah moderator dalam bahasa Indonesia lisan yang alami. Gunakan kalimat pendek. Pertahankan fakta, angka dan konteks penting. Pisahkan identitas sumber, tahun terbit, tautan dan sitasi dari ucapan. Nama dan tahun yang menjadi pokok perdebatan boleh diucapkan."
+        : "Answer the moderator in natural spoken English. Use short sentences and keep key facts, figures and context. Keep citations, publication details and links separate from speech. Keep names and dates that are central to the debate."
+      : id
       ? "Berbicaralah langsung kepada lawan seperti dalam debat studio berbahasa Indonesia. Naskah akan dibacakan oleh mesin suara. Gunakan kalimat yang enak didengar, jeda alami dan paragraf pendek. Pertahankan fakta, angka penting, konteks, dan batas temuan. Jangan membacakan identitas sumber, tahun terbit, judul, tautan, catatan kaki atau penanda sitasi. Nama dan tahun yang menjadi pokok perdebatan tetap boleh diucapkan. Jawab substansi lawan tanpa menyalin catatan sumber ke ucapanmu."
       : "Address your opponent directly in natural spoken English, as in a studio debate. A voice engine will read the speech. Keep the reasoning, key figures, context and limitations. Use short paragraphs and natural pauses. Do not read out source credits, publication dates, titles, links, footnotes or citation markers. Keep names and dates that are themselves at issue. Respond to the substance without reciting the opponent’s notes.",
   ].filter(Boolean).join("\n\n");
@@ -139,6 +157,9 @@ const rebuttalStandard: Record<Lang, string> = {
 
 function judgeFocus(step: ScheduleStep, lang: Lang) {
   const id = lang === "id";
+  if (step.phase === "answer") return id
+    ? "Nilai ketepatan jawaban terhadap pertanyaan moderator, penalaran dan bukti. Jangan menuntut sanggahan pada sesi jawaban."
+    : "Assess relevance to the moderator’s question, reasoning and evidence. Do not require a rebuttal in an answer.";
   if (step.phase === "opening") return id
     ? "Periksa definisi, beban pembuktian dan hubungan premis dengan kesimpulan. Jangan menghukum ketiadaan sanggahan dalam pembukaan."
     : "Check definitions, burden of proof and the link between premises and conclusion. Do not penalize the absence of a rebuttal in an opening.";
@@ -186,7 +207,7 @@ export function judgePrompt(cfg: DebateConfig, prior: Turn[], turn: Turn, judge:
     `${id ? "Indikator penilaian" : "Scoring criteria"} (0–100)\n${criteria}`,
     context(cfg, prior, turn),
     `=== ${id ? "GILIRAN YANG DINILAI" : "TURN TO EVALUATE"} · ${phaseLabel(turn, cfg.language)} · ${cfg.debaters[turn.side].name} · ${timing(cfg, turn)} ===\n${quotedSpeech(turn, cfg.language)}`,
-    judgeFocus(turn, cfg.language),
+    cfg.mode === "qa" && turn.phase === "rebuttal" ? rebuttalStandard[cfg.language] : judgeFocus(turn, cfg.language),
     id ? "Nilai giliran di atas. Balas hanya dengan JSON." : "Score the turn above. Reply with JSON only.",
   ].join("\n\n");
   return { system, prompt };
@@ -221,12 +242,13 @@ export function fullManualBatchJudgePrompt(debate: Debate, judgeId: string): str
   });
   const transcript = turns.map((t, i) => {
     // The schedule alternates sides after both openings.
-    const previous = i > 0 && t.phase !== "opening" ? turnCode(turns[i - 1]) : "";
+    const previous = i > 0 && t.phase !== "opening" && t.phase !== "answer" ? turnCode(turns[i - 1]) : "";
     const opponent = previous ? ` · ${id ? "GILIRAN TERAKHIR LAWAN" : "LATEST OPPONENT TURN"} = ${previous}` : "";
     const label = `[${turnCode(t)} · ${phaseLabel(t, lang)} · ${t.side ? "B" : "A"} — ${cfg.debaters[t.side].name}${opponent}]`;
-    return `${label}\n${quotedSpeech(t, lang)}`;
+    const header = cfg.mode === "qa" && i % 4 === 0 ? questionHeading(cfg, t.round) + "\n" : "";
+    return `${header}${label}\n${quotedSpeech(t, lang)}`;
   });
-  const focus = turns.filter((t) => t.side === 0 && t.phase === "rebuttal").map((t) =>
+  const focus = cfg.mode === "qa" ? [] : turns.filter((t) => t.side === 0 && t.phase === "rebuttal").map((t) =>
     `${phaseLabel(t, lang)} — ${turnFocus(t, lang)}`);
   return [
     id
@@ -274,6 +296,7 @@ export function fullFinalReviewPrompt(debate: Debate) {
       return `J${j + 1} [${values}]${v.comment ? "\n" + quote(v.comment) : ""}`;
     });
     return [
+      ...(cfg.mode === "qa" && i % 4 === 0 ? [questionHeading(cfg, turn.round)] : []),
       `[${label.join(" · ")}]`,
       quotedSpeech(turn, lang),
       `${id ? "Skor giliran" : "Turn score"} ${turnScore(turn, cfg)} · ${id ? "Penilaian juri" : "Judge ratings"}`,
@@ -303,8 +326,8 @@ export function fullFinalReviewPrompt(debate: Debate) {
     ...transcript,
     id ? "=== AKHIR TRANSKRIP ===" : "=== END OF TRANSCRIPT ===",
     id
-      ? "Salin kode berikut persis pada baris pertama. Setelahnya tulis satu ulasan dalam 2–3 paragraf Bahasa Indonesia yang alami dan enak dibacakan, sekitar 150–200 kata. Bahas kedua peserta dalam alur yang sama. Tanpa judul, daftar, Markdown, JSON atau pengantar."
-      : "Copy the following code exactly on the first line. Then write one continuous review in 2–3 natural English paragraphs suitable for narration, about 150–200 words. Cover both speakers together. No headings, lists, Markdown, JSON or preamble.",
+      ? `Salin kode berikut persis pada baris pertama. Setelahnya tulis satu ulasan dalam 2–3 paragraf Bahasa Indonesia yang alami dan enak dibacakan, maksimal ${SUMMARY_WORDS} kata untuk durasi satu menit. Bahas kedua peserta dalam alur yang sama. Tanpa judul, daftar, Markdown, JSON atau pengantar.`
+      : `Copy the following code exactly on the first line. Then write one continuous review in 2–3 natural English paragraphs suitable for narration, at most ${SUMMARY_WORDS} words for one minute. Cover both speakers together. No headings, lists, Markdown, JSON or preamble.`,
     reviewMarker(version),
   ].filter(Boolean).join("\n\n");
 }

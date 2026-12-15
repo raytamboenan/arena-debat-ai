@@ -45,9 +45,10 @@ test("partial, fractional, out-of-range and ambiguous scores are rejected in all
 
 test("the same rubric is used for pasted scores, prompts and direct inputs", () => {
   const examples: Record<Phase, number[]> = {
+    answer: [30, 30, 0, 20, 20],
     opening: [30, 30, 0, 20, 20], rebuttal: [25, 25, 30, 10, 10], closing: [25, 20, 20, 15, 20],
   };
-  for (const phase of ["opening", "rebuttal", "closing"] as const) {
+  for (const phase of ["answer", "opening", "rebuttal", "closing"] as const) {
     cfg.criteria.forEach((c, i) => {
       const scores = { ...all(0), [c.id]: 100 };
       assert.equal(validateJudgement(scores, "", cfg, phase).average, examples[phase][i]);

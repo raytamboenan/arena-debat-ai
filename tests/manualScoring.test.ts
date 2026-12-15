@@ -1,15 +1,17 @@
+import { reviewVersion, saveFinalReview } from "../src/lib/finalReview";
+import { QA_ROUNDS, QA_TIMES, validQA } from "../src/lib/qa";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { buildSchedule, createDebate, defaultConfig } from "../src/lib/debate";
+import { turnSeconds, buildSchedule, createDebate, defaultConfig } from "../src/lib/debate";
 import { toMarkdown, toSpeechText } from "../src/lib/export";
 import { applyManualBatch, canJudgeManual, manualJudgeTemplate, parseManualBatch, turnCode } from "../src/lib/manualScoring";
-import { fullManualBatchJudgePrompt, turnFocus } from "../src/lib/prompts";
+import { fullFinalReviewPrompt, fullManualDebaterPrompt, fullManualBatchJudgePrompt, turnFocus } from "../src/lib/prompts";
 import { restoreDebate, reviseArgument } from "../src/lib/revisions";
-import { reconcileResult, scoringProgress, sideStats, turnScore } from "../src/lib/scoring";
+import { roundScores, reconcileResult, scoringProgress, sideStats, turnScore } from "../src/lib/scoring";
 import type { Debate, Lang } from "../src/lib/types";
 
-function fixture(rounds = 3, lang: Lang = "id"): Debate {
-  const cfg = { ...defaultConfig("manual", lang), rounds };
+function fixture(rounds = 3, lang: Lang = "id", mode: "manual" | "qa" = "manual"): Debate {
+  const cfg = { ...defaultConfig(mode, lang), rounds };
   cfg.sources = { topic: cfg.topic, text: "Shared material." };
   cfg.debaters[0].aiLabel = "private model A";
   cfg.judges[0].aiLabel = "private model J";
@@ -221,4 +223,57 @@ test("existing votes are protected by default, rescores archive only changes and
   assert.equal(turnScore(d.turns[2], d.config), 72);
   assert.equal(d.turns[2].revisions?.[0].kind, "argument");
   assert.equal(d.status, "finished");
+});
+
+test("Q&A schedules give both speakers independent answers then one timed rebuttal each", () => {
+  for (const n of QA_ROUNDS) {
+    const d = fixture(n, "id", "qa");
+    assert.equal(d.turns.length, 4 * n);
+    for (const speakingSeconds of QA_TIMES) for (const rebuttalSeconds of QA_TIMES) {
+      const cfg = { ...d.config, speakingSeconds, rebuttalSeconds };
+      assert.ok(validQA(cfg));
+      assert.equal(turnSeconds(cfg, "answer"), speakingSeconds);
+      assert.equal(turnSeconds(cfg, "rebuttal"), rebuttalSeconds);
+    }
+    for (let r = 1; r <= n; r++) {
+      const sides = r % 2 ? ["A", "B"] : ["B", "A"];
+      assert.deepEqual(d.turns.filter(t => t.round === r).map(turnCode),
+        ["Q", "R"].flatMap(p => sides.map(s => p + r + "-" + s)));
+    }
+    d.turns.pop();
+    assert.throws(() => fullManualBatchJudgePrompt(d, "j_1"));
+  }
+});
+
+test("Q&A prompts, batch allocation, moderator narration and Markdown cover ten rounds", () => {
+  let d = fixture(10, "id", "qa");
+  const cfg = d.config;
+  cfg.qa = { topic: cfg.topic, language: "id", questions: ["Bukti mana?", "Bukti mana?"] };
+  assert.ok(!validQA(cfg));
+  cfg.qa.questions[1] = "Bagaimana dampaknya?";
+  const answer = fullManualDebaterPrompt(cfg, d.turns.slice(0, 5), d.turns[5]);
+  assert.ok(answer.includes("Bagaimana dampaknya?") && !answer.includes("Speech #4."));
+  const rebuttal = fullManualDebaterPrompt(cfg, d.turns.slice(0, 6), d.turns[6]);
+  assert.ok(rebuttal.includes("Speech #4.") && rebuttal.includes("Speech #5.") && !rebuttal.includes("Speech #3."));
+  assert.equal(roundScores(d, 1), null);
+  for (const j of cfg.judges) {
+    assert.ok(fullManualBatchJudgePrompt(d, j.id).includes("Bagaimana dampaknya?"));
+    const body = reply(d, j.id);
+    body.ratings.reverse();
+    d = applyManualBatch(d, j.id, JSON.stringify(body));
+  }
+  assert.equal(d.status, "finished");
+  assert.deepEqual(roundScores(d, 2), [66, 65]);
+  assert.deepEqual(roundScores(d, 10), [98, 97]);
+  const prompt = fullFinalReviewPrompt(d);
+  assert.ok(prompt.includes("Bagaimana dampaknya?") && prompt.includes("120 kata"));
+  const version = reviewVersion(d);
+  assert.throws(() => saveFinalReview(d, "kata ".repeat(121), version));
+  d = saveFinalReview(d, "kata ".repeat(119) + "selesai.", version);
+  for (const type of ["video", "full"] as const) {
+    const md = toMarkdown(d, type);
+    assert.equal(md.match(/## Moderator · Babak /g)?.length, 10);
+    assert.ok(md.includes("Selamat datang") && md.includes("selesai."));
+    assert.ok(md.indexOf("Bagaimana dampaknya?") < md.indexOf("Speech #4."));
+  }
 });

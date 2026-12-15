@@ -72,7 +72,7 @@ export function participantSubtitle(
     model?: string;
   },
 ): string {
-  if (mode === "manual") {
+  if (mode !== "api") {
     return item.aiLabel?.trim() ? `Manual · ${item.aiLabel.trim()}` : "Manual (Copy-Paste)";
   }
   if (item.endpointSnapshot) {

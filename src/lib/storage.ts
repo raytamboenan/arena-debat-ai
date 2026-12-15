@@ -1,5 +1,6 @@
 "use client";
 
+import { validQA } from "./qa";
 import { restoreDebate } from "./revisions";
 import type { CustomEndpoint, Debate, DebateConfig, DebateMode } from "./types";
 
@@ -83,7 +84,7 @@ export function importDebates(items: Debate[]) {
   for (const d of items) {
     if (!d?.id || !Array.isArray(d.turns) || !Array.isArray(d.config?.judges) ||
         !Array.isArray(d.config.criteria) || !Number.isSafeInteger(d.config.rounds) ||
-        d.config.rounds < 0 || d.config.rounds > 6 || d.turns.some((t) => typeof t?.content !== "string")) continue;
+        d.config.rounds < 0 || (d.config.mode === "qa" ? !validQA(d.config) : d.config.rounds > 6) || d.turns.some((t) => typeof t?.content !== "string")) continue;
     const restored = restoreDebate(d);
     const i = all.findIndex((x) => x.id === d.id);
     if (i >= 0) all[i] = restored;

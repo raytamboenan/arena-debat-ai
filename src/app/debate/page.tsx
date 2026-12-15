@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { question, welcome } from "@/lib/qa";
+import { Fragment, Suspense, useEffect, useRef, useState } from "react";
 import FinalReviewPanel from "@/components/FinalReviewPanel";
 import ManualJudgePanel from "@/components/ManualJudgePanel";
 import ManualWorkbench from "@/components/ManualWorkbench";
@@ -16,7 +17,7 @@ import { reviewVersion } from "@/lib/finalReview";
 import { canJudgeManual } from "@/lib/manualScoring";
 import { DEMO_ENDPOINT_ID } from "@/lib/providers";
 import { argumentRevisionCount } from "@/lib/revisions";
-import { scoringProgress } from "@/lib/scoring";
+import { roundScores, scoringProgress } from "@/lib/scoring";
 import { getDebate } from "@/lib/storage";
 import { useQueueStatus } from "@/lib/rateLimitQueue";
 import { useDebateRunner } from "@/lib/useDebateRunner";
@@ -45,7 +46,24 @@ function ArenaView({ initial }: { initial: Debate }) {
   const followRef = useRef(true);
 
   const { config } = debate;
-  const isManual = config.mode === "manual";
+  const isQA = config.mode === "qa";
+  const moderatorQuestion = (round: number) => (
+    <section className="card card__body qa-moderator">
+      <div className="eyebrow">Moderator · Babak {round} dari {config.rounds}</div>
+      <h2 className="h3">{question(config, round)}</h2>
+    </section>
+  );
+  const result = (round: number) => {
+    const scores = roundScores(debate, round);
+    return (
+      <section className="card card__body">
+        <div className="eyebrow">Penilaian juri · Babak {round}</div>
+        {scores ? <strong>{config.debaters[0].name} {scores[0]} · {config.debaters[1].name} {scores[1]}</strong>
+          : <span className="hint">Nilai jawaban dan sanggahan akan muncul setelah semua juri menilai di akhir debat.</span>}
+      </section>
+    );
+  };
+  const isManual = config.mode !== "api";
 
   useEffect(() => {
     if (isManual || startedRef.current) return;
@@ -91,7 +109,7 @@ function ArenaView({ initial }: { initial: Debate }) {
   let statusTag = <span className="tag tag--ok">Selesai</span>;
   if (isManual) {
     if (debate.status === "finished") statusTag = <span className="tag tag--ok">Selesai</span>;
-    else statusTag = <span className="tag tag--gold">Mode Manual (Copy-Paste)</span>;
+    else statusTag = <span className="tag tag--gold">{isQA ? "Debat Tanya Jawab" : "Mode Manual (Copy-Paste)"}</span>;
   } else if (running || judging) {
     statusTag = (
       <span className="tag tag--gold">
@@ -213,19 +231,30 @@ function ArenaView({ initial }: { initial: Debate }) {
             </div>
           )}
 
+          {isQA && (
+            <section className="card card__body qa-moderator">
+              <div className="eyebrow">Moderator · Pembukaan dan perkenalan</div>
+              <p>{welcome(config)}</p>
+            </section>
+          )}
           {debate.turns.map((t, idx) => (
-            <TurnCard
-              key={`${t.id}-${argumentRevisionCount(t)}`}
-              turn={t}
-              prior={debate.turns.slice(0, idx).filter((x) => x.status === "done")}
-              config={config}
-              onRetryJudge={retryJudge}
-              onEditTurn={!running && !judging ? editTurn : undefined}
-              onSaveManualJudge={manualReady ? setManualJudgement : undefined}
-              canRetry={!running && !judging}
-            />
+            <Fragment key={t.id}>
+              {isQA && idx % 4 === 0 && moderatorQuestion(t.round)}
+              <TurnCard
+                key={`${t.id}-${argumentRevisionCount(t)}`}
+                turn={t}
+                prior={debate.turns.slice(0, idx).filter((x) => x.status === "done")}
+                config={config}
+                onRetryJudge={retryJudge}
+                onEditTurn={!running && !judging ? editTurn : undefined}
+                onSaveManualJudge={manualReady ? setManualJudgement : undefined}
+                canRetry={!running && !judging}
+              />
+              {isQA && idx % 4 === 3 && result(t.round)}
+            </Fragment>
           ))}
 
+          {isQA && next && debate.turns.length % 4 === 0 && moderatorQuestion(next.round)}
           {/* Manual Copy-Paste Workbench for next turn */}
           {isManual && next && debate.status !== "finished" && (
             <ManualWorkbench

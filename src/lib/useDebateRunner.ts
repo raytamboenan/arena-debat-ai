@@ -55,7 +55,7 @@ export function useDebateRunner(initial: Debate) {
   const judgeTurn = useCallback(
     async (turnId: string, judgeIds?: string[], signal?: AbortSignal) => {
       const d = ref.current;
-      if (!d || d.config.mode === "manual") return;
+      if (!d || d.config.mode !== "api") return;
       const idx = d.turns.findIndex((t) => t.id === turnId);
       const turn = d.turns[idx];
       if (!turn || turn.status !== "done" || turn.judging) return;
@@ -104,7 +104,7 @@ export function useDebateRunner(initial: Debate) {
   );
 
   const start = useCallback(async () => {
-    if (runningRef.current || ref.current.config.mode === "manual" || ref.current.turns.some((t) => t.judging)) return;
+    if (runningRef.current || ref.current.config.mode !== "api" || ref.current.turns.some((t) => t.judging)) return;
     runningRef.current = true;
     setRunning(true);
     const ac = new AbortController();

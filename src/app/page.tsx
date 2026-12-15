@@ -1,5 +1,6 @@
 "use client";
 
+import { QA_TIMES, QA_ROUNDS, validQA, question } from "@/lib/qa";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import CustomAIManager from "@/components/CustomAIManager";
@@ -79,7 +80,7 @@ export default function SetupPage() {
       const upgraded: DebateConfig = {
         ...saved,
         mode,
-        speakingSeconds: SPEAKING_SECONDS_PER_TURN,
+        speakingSeconds: mode === "qa" ? saved.speakingSeconds ?? 60 : SPEAKING_SECONDS_PER_TURN,
         rebuttalSeconds: saved.rebuttalSeconds ?? DEFAULT_REBUTTAL_SECONDS,
         wordLimit: SPEAKING_WORDS_TARGET,
       };
@@ -237,6 +238,22 @@ export default function SetupPage() {
               <span aria-hidden>→</span>
             </div>
           </button>
+          <button id="choose-qa" type="button" className="mode-card mode-card--qa" onClick={() => chooseMode("qa")}>
+            <div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="mode-card__num">03</span>
+                <span className="tag tag--gold">Tanpa API Key</span>
+              </div>
+              <h2 className="mode-card__title">Debat Tanya Jawab</h2>
+              <p className="mode-card__desc">Moderator memandu 3–10 babak. Kedua peserta menjawab pertanyaan yang sama, lalu masing-masing menyanggah satu kali.</p>
+              <ol className="mode-steps">
+                <li><b>01</b><span>Atur pertanyaan, waktu menjawab dan waktu menyanggah.</span></li>
+                <li><b>02</b><span>Salin prompt tiap giliran dan tempel jawaban AI. Peserta pertama bergantian tiap babak.</span></li>
+                <li><b>03</b><span>Gunakan satu prompt per juri di akhir. Nilai masuk ke babak masing-masing.</span></li>
+              </ol>
+            </div>
+            <div className="mode-card__cta"><span>Mulai Debat Tanya Jawab</span><span aria-hidden>→</span></div>
+          </button>
         </section>
       </>
     );
@@ -246,7 +263,8 @@ export default function SetupPage() {
   /* Screen 2: Debate Setup (Manual or Custom API)                       */
   /* ------------------------------------------------------------------ */
 
-  const isManual = selectedMode === "manual";
+  const isQA = selectedMode === "qa";
+  const isManual = selectedMode !== "api";
 
   const set = (patch: Partial<DebateConfig>) => setCfg((c) => ({ ...c, ...patch }));
   const setDebater = (i: 0 | 1, patch: Partial<Debater>) =>
@@ -300,6 +318,7 @@ export default function SetupPage() {
     if (starting || profiles.busy) return;
     setError("");
     const problems: string[] = [];
+    if (isQA && !validQA(cfg)) problems.push("durasi dan pertanyaan berbeda untuk setiap babak");
     if (!cfg.topic.trim()) problems.push("topik");
     cfg.debaters.forEach((d, i) => {
       if (!d.name.trim()) problems.push(`nama debater ${i ? "B" : "A"}`);
@@ -322,7 +341,7 @@ export default function SetupPage() {
     router.push(isManual ? `/debate?id=${debate.id}` : `/debate?id=${debate.id}&autostart=1`);
   };
 
-  const opening = phaseWeights(cfg.criteria, "opening");
+  const opening = phaseWeights(cfg.criteria, isQA ? "answer" : "opening");
   const rebuttal = phaseWeights(cfg.criteria, "rebuttal");
   const closing = phaseWeights(cfg.criteria, "closing");
   const schedule = buildSchedule(cfg);
@@ -355,12 +374,12 @@ export default function SetupPage() {
         <div>
           <div className="row" style={{ gap: 8 }}>
             <span className={isManual ? "tag tag--gold" : "tag tag--ok"}>
-              {isManual ? "Sistem 1 · Debat Manual (Copy-Paste Prompt)" : "Sistem 2 · Debat Otomatis dengan API"}
+              {isQA ? "Sistem 3 · Tanya Jawab" : isManual ? "Sistem 1 · Debat Manual (Copy-Paste Prompt)" : "Sistem 2 · Debat Otomatis dengan API"}
             </span>
             <span className="tag">{cfg.criteria.length} Indikator Juri</span>
           </div>
           <h1 className="display" style={{ fontSize: "clamp(28px, 3.8vw, 44px)" }}>
-            {isManual ? (
+            {isQA ? <>Atur debat <em>tanya jawab</em>.</> : isManual ? (
               <>
                 Atur debat <em>copy-paste</em>.
               </>
@@ -622,6 +641,22 @@ export default function SetupPage() {
             })}
           </section>
 
+          {isQA && (
+            <section className="card card__body" style={{ display: "grid", gap: 14 }}>
+              <h2 className="h3">Pertanyaan moderator</h2>
+              <p className="hint">Sesuaikan pertanyaan untuk kedua peserta. Mengganti topik atau bahasa akan mengembalikan pertanyaan bawaan.</p>
+              {Array.from({ length: cfg.rounds }, (_, i) => (
+                <label className="field" key={i}>
+                  <span className="label">Babak {i + 1}</span>
+                  <textarea aria-label={`Babak ${i + 1}`} className="textarea" rows={2} value={question(cfg, i + 1)} onChange={e => {
+                    const questions = Array.from({ length: 10 }, (_, k) => k === i ? e.target.value : question(cfg, k + 1));
+                    set({ qa: { topic: cfg.topic.trim(), language: cfg.language, questions } });
+                  }} />
+                </label>
+              ))}
+            </section>
+          )}
+
           {/* Judges */}
           <section className="card">
             <div className="card__head">
@@ -629,7 +664,7 @@ export default function SetupPage() {
                 <h2 className="h3">Panel juri ({cfg.judges.length})</h2>
                 <p className="hint" style={{ margin: "4px 0 0" }}>
                   {isManual
-                    ? "Pilih 1 sampai 8 juri. Setiap juri menilai pembukaan, seluruh sanggahan dan penutup dalam satu jawaban."
+                    ? "Pilih 1 sampai 8 juri. Setiap juri menilai seluruh giliran dalam satu jawaban."
                     : "Pilih koneksi AI kustom untuk masing-masing juri. Tiap juri menilai semua indikator secara independen."}
                 </p>
               </div>
@@ -740,12 +775,12 @@ export default function SetupPage() {
                 <div className="rubric-table">
                   <table className="sb-table" aria-label="Bobot indikator per babak">
                     <thead>
-                      <tr><th>Indikator</th><th>Pembukaan</th><th>Sanggahan</th><th>Penutup</th></tr>
+                      <tr><th>Indikator</th><th>{isQA ? "Jawaban" : "Pembukaan"}</th><th>Sanggahan</th>{!isQA && <th>Penutup</th>}</tr>
                     </thead>
                     <tbody>
                       {cfg.criteria.map(({ id, name }) => (
                         <tr key={id}>
-                          <td>{name}</td><td>{opening[id]}%</td><td>{rebuttal[id]}%</td><td>{closing[id]}%</td>
+                          <td>{name}</td><td>{opening[id]}%</td><td>{rebuttal[id]}%</td>{!isQA && <td>{closing[id]}%</td>}
                         </tr>
                       ))}
                     </tbody>
@@ -815,75 +850,94 @@ export default function SetupPage() {
         <aside className="setup__side">
           <section className="card start-panel">
             <h2 className="h2">Format debat</h2>
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="label">Ronde sanggahan</span>
-              <div className="stepper">
-                <button
-                  id="rounds-dec"
-                  type="button"
-                  aria-label="Kurangi ronde"
-                  disabled={cfg.rounds <= 0}
-                  onClick={() => set({ rounds: cfg.rounds - 1 })}
-                >
-                  −
-                </button>
-                <output id="rounds-value">{cfg.rounds}</output>
-                <button
-                  id="rounds-inc"
-                  type="button"
-                  aria-label="Tambah ronde"
-                  disabled={cfg.rounds >= 6}
-                  onClick={() => set({ rounds: cfg.rounds + 1 })}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-            <div className="field time-rule-box" id="speaking-time-rule">
-              {cfg.rounds > 0 && (
-                <>
-                  <label htmlFor="rebuttal-duration">Durasi sanggahan per peserta</label>
-                  <select
-                    id="rebuttal-duration"
-                    className="select"
-                    value={replyTime}
-                    onChange={(e) => set({ rebuttalSeconds: Number(e.target.value) })}
-                  >
-                    {REBUTTAL_DURATIONS.map((sec) => (
-                      <option key={sec} value={sec}>{sec / 60} menit · {wordRange(sec)} kata</option>
-                    ))}
+            {isQA ? (
+              <>
+                <label className="field">
+                  <span className="label">Jumlah babak</span>
+                  <select className="select" id="qa-rounds" value={cfg.rounds} onChange={e => set({ rounds: Number(e.target.value) })}>
+                    {QA_ROUNDS.map(n => <option key={n} value={n}>{n} babak</option>)}
                   </select>
-                </>
-              )}
-              <span className="hint" style={{ lineHeight: 1.45 }}>
-                Pembukaan dan penutup masing-masing {SPEAKING_SECONDS_PER_TURN / 60} menit per peserta.
-              </span>
-              {cfg.rounds > 0 && (
-                <details className="round-guide">
-                  <summary>Fokus tiap ronde sanggahan</summary>
-                  <ol>
-                    {schedule.filter((s) => s.phase === "rebuttal" && s.side === 0).map((step) => (
-                      <li key={step.round}>{turnFocus(step, cfg.language)}</li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-            </div>
+                </label>
+                {(["speakingSeconds", "rebuttalSeconds"] as const).map(key => (
+                  <label className="field" key={key}>
+                    <span className="label">{key === "speakingSeconds" ? "Waktu menjawab" : "Waktu menyanggah"} per peserta</span>
+                    <select className="select" id={key} value={cfg[key]} onChange={e => set({ [key]: Number(e.target.value) })}>
+                      {QA_TIMES.map(s => <option key={s} value={s}>{Math.floor(s / 60)} menit{s % 60 ? " 30 detik" : ""}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </>
+            ) : (<>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="label">Ronde sanggahan</span>
+                <div className="stepper">
+                  <button
+                    id="rounds-dec"
+                    type="button"
+                    aria-label="Kurangi ronde"
+                    disabled={cfg.rounds <= 0}
+                    onClick={() => set({ rounds: cfg.rounds - 1 })}
+                  >
+                    −
+                  </button>
+                  <output id="rounds-value">{cfg.rounds}</output>
+                  <button
+                    id="rounds-inc"
+                    type="button"
+                    aria-label="Tambah ronde"
+                    disabled={cfg.rounds >= 6}
+                    onClick={() => set({ rounds: cfg.rounds + 1 })}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <div className="field time-rule-box" id="speaking-time-rule">
+                {cfg.rounds > 0 && (
+                  <>
+                    <label htmlFor="rebuttal-duration">Durasi sanggahan per peserta</label>
+                    <select
+                      id="rebuttal-duration"
+                      className="select"
+                      value={replyTime}
+                      onChange={(e) => set({ rebuttalSeconds: Number(e.target.value) })}
+                    >
+                      {REBUTTAL_DURATIONS.map((sec) => (
+                        <option key={sec} value={sec}>{sec / 60} menit · {wordRange(sec)} kata</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                <span className="hint" style={{ lineHeight: 1.45 }}>
+                  Pembukaan dan penutup masing-masing {SPEAKING_SECONDS_PER_TURN / 60} menit per peserta.
+                </span>
+                {cfg.rounds > 0 && (
+                  <details className="round-guide">
+                    <summary>Fokus tiap ronde sanggahan</summary>
+                    <ol>
+                      {schedule.filter((s) => s.phase === "rebuttal" && s.side === 0).map((step) => (
+                        <li key={step.round}>{turnFocus(step, cfg.language)}</li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </div>
 
+            </>)}
             <hr className="divider" style={{ margin: "4px 0" }} />
 
             <ul className="summary-list">
               <li>
                 <span>Sistem</span>
-                <span>{isManual ? "Manual (Copy-Paste)" : "Otomatis (Custom API)"}</span>
+                <span>{isQA ? "Tanya Jawab" : isManual ? "Manual (Copy-Paste)" : "Otomatis (Custom API)"}</span>
               </li>
               <li>
-                <span>Total waktu bicara</span>
+                <span>Total waktu bicara peserta</span>
                 <span className="mono">{totalMinutes} menit</span>
               </li>
               <li>
                 <span>Alur</span>
-                <span>Pembukaan → {cfg.rounds > 0 && `${cfg.rounds}× sanggahan → `}penutup</span>
+                {isQA ? <span>{cfg.rounds} × (pertanyaan → jawaban → sanggahan → nilai)</span> : <span>Pembukaan → {cfg.rounds > 0 && `${cfg.rounds}× sanggahan → `}penutup</span>}
               </li>
               <li>
                 <span>Total giliran</span>
@@ -945,7 +999,7 @@ export default function SetupPage() {
               disabled={starting || profiles.busy || (!isManual && ai.loaded && missingAssignments.length > 0)}
             >
               {starting ? <span className="spinner" /> : <IconPlay />}
-              {starting ? "Membuka arena…" : profiles.busy ? "Menunggu profil peserta…" : isManual ? "Buka Arena Debat Manual" : "Mulai Debat Otomatis"}
+              {starting ? "Membuka arena…" : profiles.busy ? "Menunggu profil peserta…" : isQA ? "Buka Arena Tanya Jawab" : isManual ? "Buka Arena Debat Manual" : "Mulai Debat Otomatis"}
             </button>
           </section>
         </aside>

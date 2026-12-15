@@ -1,3 +1,4 @@
+import { QA_TIMES, roundQuestions } from "./qa";
 import { DEMO_ENDPOINT_ID, toSnapshot } from "./providers";
 import type {
   Criterion,
@@ -171,7 +172,7 @@ export const PRESETS: Preset[] = [
 /* ------------------------------------------------------------------ */
 
 export function defaultJudges(mode: DebateMode = "manual", endpoints: CustomEndpoint[] = []): Judge[] {
-  if (mode === "manual") {
+  if (mode !== "api") {
     return [
       { id: "j_1", name: "Juri 1", aiLabel: "" },
       { id: "j_2", name: "Juri 2", aiLabel: "" },
@@ -211,7 +212,7 @@ export const REBUTTAL_DURATIONS = [60, 120, 180];
 export const SPEAKING_WORDS_TARGET = 155;
 
 export function turnSeconds(cfg: DebateConfig, phase: Phase): number {
-  if (phase === "rebuttal" && cfg.rebuttalSeconds && REBUTTAL_DURATIONS.includes(cfg.rebuttalSeconds)) {
+  if (phase === "rebuttal" && cfg.rebuttalSeconds && (cfg.mode === "qa" ? QA_TIMES : REBUTTAL_DURATIONS).includes(cfg.rebuttalSeconds)) {
     return cfg.rebuttalSeconds;
   }
   return cfg.speakingSeconds && Number.isSafeInteger(cfg.speakingSeconds) && cfg.speakingSeconds > 0
@@ -225,6 +226,7 @@ export function wordRange(seconds: number) {
 export function timingSummary(cfg: DebateConfig, lang: Lang) {
   const base = formatClock(turnSeconds(cfg, "opening"));
   const reply = formatClock(turnSeconds(cfg, "rebuttal"));
+  if (cfg.mode === "qa") return lang === "id" ? `Jawaban ${base} · Sanggahan ${reply}` : `Answers ${base} · Rebuttals ${reply}`;
   if (!cfg.rounds || base === reply) return `${base} / ${lang === "id" ? "giliran" : "turn"}`;
   return lang === "id" ? `Sanggahan ${reply} · Lainnya ${base}` : `Rebuttals ${reply} · Other turns ${base}`;
 }
@@ -260,7 +262,7 @@ export function defaultConfig(mode: DebateMode = "manual", lang: Lang = "id", en
       mode,
       topic: "",
       language: lang,
-      rounds: 2,
+      rounds: mode === "qa" ? 3 : 2,
       speakingSeconds: SPEAKING_SECONDS_PER_TURN,
       rebuttalSeconds: DEFAULT_REBUTTAL_SECONDS,
       wordLimit: SPEAKING_WORDS_TARGET,
@@ -294,6 +296,9 @@ export function createDebate(cfg: DebateConfig, endpoints: CustomEndpoint[] = []
     config: {
       ...cfg,
       topic: cfg.topic.trim(),
+      ...(cfg.mode === "qa" && {
+        qa: { topic: cfg.topic.trim(), language: cfg.language, questions: roundQuestions(cfg) },
+      }),
       sources: sources ? { topic: cfg.topic.trim(), text: sources } : undefined,
       speakingSeconds: cfg.speakingSeconds ?? SPEAKING_SECONDS_PER_TURN,
       wordLimit: SPEAKING_WORDS_TARGET,
@@ -324,6 +329,16 @@ export function applyDemoMode(cfg: DebateConfig): DebateConfig {
 /* ------------------------------------------------------------------ */
 
 export function buildSchedule(cfg: DebateConfig): ScheduleStep[] {
+  if (cfg.mode === "qa") {
+    const steps: ScheduleStep[] = [];
+    for (let round = 1; round <= cfg.rounds; round++) {
+      const first = round % 2 ? 0 : 1;
+      for (const phase of ["answer", "rebuttal"] as const) {
+        steps.push({ round, phase, side: first }, { round, phase, side: first ? 0 : 1 });
+      }
+    }
+    return steps;
+  }
   const s: ScheduleStep[] = [
     { side: 0, phase: "opening", round: 0 },
     { side: 1, phase: "opening", round: 0 },
@@ -336,6 +351,7 @@ export function buildSchedule(cfg: DebateConfig): ScheduleStep[] {
 }
 
 export function phaseLabel(step: ScheduleStep, lang: Lang) {
+  if (step.phase === "answer") return lang === "id" ? `Jawaban ${step.round}` : `Answer ${step.round}`;
   if (step.phase === "opening") return lang === "id" ? "Pembukaan" : "Opening";
   if (step.phase === "closing") return lang === "id" ? "Penutup" : "Closing";
   return lang === "id" ? `Sanggahan ${step.round}` : `Rebuttal ${step.round}`;

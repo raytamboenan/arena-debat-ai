@@ -12,12 +12,16 @@ Proyek ini dikemas sebagai **Static Web App (`output: "export"`)** sehingga dapa
 2. **Debat Otomatis dengan Custom API**
    - Bebas mendaftarkan koneksi API sesuai AI yang kamu punya (Nama tampilan, Format protokol endpoint *OpenAI-Compatible / Google Gemini REST / Anthropic Messages*, Base URL, Model ID, dan API Key) lengkap dengan tombol **Tes Koneksi**.
    - Kunci API dan riwayat debat disimpan langsung di browser pengguna masing-masing (`localStorage`).
-3. **5 Indikator Penilaian Juri (0–100)**
+3. **Debat Tanya Jawab** · salin dan tempel tanpa API
+   - Pilih 3–10 babak dan sunting satu pertanyaan per babak. Atur waktu jawaban dan sanggahan secara terpisah, masing-masing 60, 90, 120 atau 150 detik per peserta.
+   - Moderator membuka debat dan memperkenalkan peserta. Keduanya menjawab pertanyaan yang sama secara mandiri, lalu saling menyanggah satu kali. Peserta pertama bergantian setiap babak. Gunakan percakapan AI baru agar konteks mengikuti prompt.
+   - Timer dan estimasi waktu membantu menyiapkan naskah. Setelah sanggahan terakhir, satu prompt per juri mencakup semua giliran. Skor setiap babak merangkum jawaban dan sanggahan. Markdown lengkap memuat pembukaan, pertanyaan, nilai dan ulasan yang sudah disimpan.
+4. **5 Indikator Penilaian Juri (0–100)**
    - *Logika & Penalaran*, *Bukti & Fakta*, *Ketajaman Sanggahan*, *Kejelasan & Fokus*, serta *Daya Persuasi & Etika*.
 
-## Penilaian akhir Debat Manual
+## Penilaian akhir Debat Manual dan Tanya Jawab
 
-1. Simpan penutup peserta B untuk membuka **Penilaian akhir**. Jika kamu membuka kembali debat dari riwayat, klik **Penilaian akhir** di atas transkrip.
+1. Simpan giliran terakhir untuk membuka **Penilaian akhir**. Jika kamu membuka kembali debat dari riwayat, klik **Penilaian akhir** di atas transkrip.
 2. Pilih juri, klik **Salin prompt juri**, lalu tempel di percakapan AI baru. Prompt memuat seluruh transkrip aktif, bahan rujukan, bobot tiap babak dan templat JSON. Nilai juri lain dan versi argumen terdahulu tidak disertakan.
 3. Tempel seluruh jawaban JSON sekali. Tinjau **Pratinjau penempatan nilai**, lalu klik **Terapkan**. Arena berpindah ke juri yang belum selesai.
 4. Klik skor di bawah argumen untuk membaca komentar, melihat indikator, atau mengoreksi satu giliran. Hasil akhir muncul setelah setiap giliran dinilai oleh semua juri.
@@ -28,7 +32,7 @@ Setiap penilaian memerlukan kode giliran unik, skor bulat 0–100 untuk semua in
 
 ## Catatan Akhir Dewan Juri
 
-Setelah skor final muncul, pilih **Buat catatan akhir juri** di bawah hasil debat. Fitur ini opsional dan tersedia di mode Manual maupun API.
+Setelah skor final muncul, pilih **Buat catatan akhir juri** di bawah hasil debat. Fitur ini opsional dan tersedia di ketiga mode. Ulasan baru dibatasi 120 kata untuk target maksimal satu menit pada kecepatan 120 kata per menit. Durasi audio sebenarnya mengikuti tempo dan jeda pembacaan.
 
 1. Klik **Salin prompt ulasan**. Prompt mencakup jawaban kedua peserta, referensi, skor akhir, serta skor dan komentar setiap juri per giliran. Saat menyalin ke AI lain, pastikan seluruh bahan tersebut boleh dibagikan.
 2. Tempel di percakapan AI baru. AI diminta menyusun satu ulasan bersama yang menjelaskan pertukaran argumen paling menentukan, kekuatan dan keterbatasan kedua pihak, serta saran konkret. Skor tetap mengikuti hasil Arena.
@@ -40,7 +44,7 @@ Catatan dapat dibaca, disunting dan disalin dari debat yang tersimpan di browser
 
 ## Mengisi posisi dan persona dari topik
 
-Di Debat Manual maupun Debat Otomatis, ketik atau pilih topik. Di **Posisi & persona A/B**, pilih AI kustom lalu klik **Isi dengan AI**. Jika belum ada koneksi, gunakan **Tambah AI**. Mode manual tetap bisa dipakai tanpa API.
+Di ketiga mode, ketik atau pilih topik. Di **Posisi & persona A/B**, pilih AI kustom lalu klik **Isi dengan AI**. Jika belum ada koneksi, gunakan **Tambah AI**. Mode manual tetap bisa dipakai tanpa API.
 
 Arena hanya meminta profil saat tombol diklik. AI menerima topik dengan instruksi sesuai bahasa debat dan menyusun pendirian serta gaya bicara yang berbeda untuk kedua pihak. Untuk menentukan kubu, cantumkan pembagian A dan B dalam topik. Nama peserta, model debat, pengaturan juri dan rujukan tetap sama.
 
@@ -62,7 +66,7 @@ Peserta menanggapi klaim terkuat dari giliran terakhir lawan. Hingga enam ronde 
 
 Di **Rujukan bersama**, tempel identitas sumber, temuan atau kutipan, dan konteksnya. Kedua peserta dan juri menerima bahan yang sama. Rujukan disimpan dalam draf dan riwayat serta ikut diekspor. Saat topik berubah, tinjau kembali rujukan sebelum menggunakannya untuk topik baru.
 
-Kedua mode memakai pedoman bukti dan bobot penilaian yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
+Ketiga mode memakai pedoman bukti dan bobot penilaian yang sama. Materi yang lebih panjang dapat menambah pemakaian token. Aplikasi tidak membuka tautan atau memeriksa kebenaran sitasi secara otomatis. Periksa sumber asli sebelum memublikasikan hasil debat. Simulasi Demo memakai teks contoh dan skor acak.
 
 ## Menyiapkan naskah video
 

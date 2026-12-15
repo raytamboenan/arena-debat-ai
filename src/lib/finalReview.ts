@@ -1,4 +1,5 @@
-import { contentVersion } from "./debate";
+import { SUMMARY_WORDS } from "./qa";
+import { countWords, contentVersion } from "./debate";
 import { transcriptVersion } from "./manualScoring";
 import { scoringProgress, validJudgements } from "./scoring";
 import type { Debate } from "./types";
@@ -49,5 +50,6 @@ export function saveFinalReview(debate: Debate, raw: string, version: string): D
     throw new Error("Debat atau penilaian berubah. Salin prompt terbaru untuk membuat ulasan.");
   }
   const { text } = readReview(raw, version);
+  if (countWords(text) > SUMMARY_WORDS) throw new Error(`Ringkas narasi menjadi maksimal ${SUMMARY_WORDS} kata untuk satu menit.`);
   return { ...debate, finalReview: { version, text } };
 }

@@ -1,6 +1,7 @@
 import { phaseLabel, sharedSources, timingSummary } from "./debate";
 import { currentReview } from "./finalReview";
-import { fmt, scoringProgress, sideStats, turnScore } from "./scoring";
+import { question, welcome } from "./qa";
+import { fmt, roundScores, scoringProgress, sideStats, turnScore } from "./scoring";
 import { participantSubtitle } from "./providers";
 import { speechOf } from "./speech";
 import type { Debate } from "./types";
@@ -86,7 +87,7 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
   const scoreLabel = progress.complete ? (id ? "Skor akhir" : "Final score") : (id ? "Skor sementara" : "Provisional score");
   const judgeName = (jid: string) => config.judges.find((j) => j.id === jid)?.name ?? jid;
   const modeLabel =
-    config.mode === "manual"
+    config.mode === "qa" ? (id ? "Debat Tanya Jawab" : "Q&A Debate") : config.mode === "manual"
       ? id
         ? "Debat Manual (Copy-Paste Prompt)"
         : "Manual Debate (Copy-Paste Prompt)"
@@ -137,8 +138,13 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
     }
   }
   lines.push(`## ${id ? "Transkrip" : "Transcript"}`, "");
-  for (const t of debate.turns) {
+  const qa = config.mode === "qa";
+  if (qa) lines.push(id ? "## Moderator · Pembukaan" : "## Moderator · Opening", "", moderatorMarkdown(welcome(config)), "");
+  for (const [index, t] of debate.turns.entries()) {
     if (t.status !== "done") continue;
+    if (qa && index % 4 === 0) {
+      lines.push(`## Moderator · ${id ? "Babak" : "Round"} ${t.round}`, "", moderatorMarkdown(question(config, t.round)), "");
+    }
     lines.push(`### ${phaseLabel(t, config.language)} — ${config.debaters[t.side].name} (${fmt(turnScore(t, config))})`, "");
     lines.push(speechOf(t).content, "");
     if (version === "video") continue;
@@ -146,6 +152,10 @@ export function toMarkdown(debate: Debate, version: "full" | "video" = "full") {
       if (j.error) lines.push(`> **${judgeName(j.judgeId)}**: ⚠️ ${j.error}`);
       else lines.push(`> **${judgeName(j.judgeId)} — ${fmt(j.average)}**: ${j.comment}`);
       lines.push(">");
+    }
+    if (qa && index % 4 === 3) {
+      const scores = roundScores(debate, t.round);
+      if (scores) lines.push("", `**${id ? "Skor babak" : "Round score"} ${t.round}** · ${a.name} ${scores[0]} · ${b.name} ${scores[1]}`);
     }
     lines.push("");
   }

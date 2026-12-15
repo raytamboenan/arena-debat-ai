@@ -51,7 +51,7 @@ export default function HistoryPage() {
             Debat yang tersimpan
           </h1>
           <p className="lede">
-            Semua debat manual maupun otomatis tersimpan di sini. Ekspor sebagai Markdown atau JSON untuk dibagikan atau
+            Semua debat tersimpan di sini. Ekspor sebagai Markdown atau JSON untuk dibagikan atau
             dicadangkan.
           </p>
         </div>
@@ -90,7 +90,7 @@ export default function HistoryPage() {
           </div>
           <h2 className="h2">Belum ada debat</h2>
           <p className="muted" style={{ margin: 0 }}>
-            Pilih sistem debat manual atau otomatis untuk memulai debat pertamamu.
+            Pilih sistem debat untuk memulai debat pertamamu.
           </p>
           <Link href="/" className="btn btn--primary" id="btn-first-debate">
             Buat debat baru
@@ -104,7 +104,7 @@ export default function HistoryPage() {
             const sb = sideStats(d, 1).total;
             const progress = scoringProgress(d);
             const revisions = d.turns.reduce((count, t) => count + (t.revisions?.length ?? 0), 0);
-            const isManual = d.config.mode === "manual";
+            const mode = d.config.mode;
             return (
               <article key={d.id} className="card history-card" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
                 <div className="row" style={{ justifyContent: "space-between" }}>
@@ -112,7 +112,7 @@ export default function HistoryPage() {
                     {new Date(d.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
                   </span>
                   <div className="row" style={{ gap: 6 }}>
-                    <span className="tag">{isManual ? "Manual" : "API"}</span>
+                    <span className="tag">{mode === "qa" ? "Tanya Jawab" : mode === "manual" ? "Manual" : "API"}</span>
                     {progress.complete ? (
                       <span className="tag tag--ok">Selesai</span>
                     ) : (

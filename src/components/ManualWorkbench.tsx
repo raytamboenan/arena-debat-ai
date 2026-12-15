@@ -156,7 +156,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
       {/* Step 1: Copy prompt */}
       <div className="field">
         <span className="label">Langkah 1 — Salin prompt giliran ini ({wordRange(allotSec)} kata)</span>
-        <span className="hint">{turnFocus(step, config.language)}</span>
+        <span className="hint">{turnFocus(step, config.language, config.mode === "qa")}</span>
         <div className="row">
           <button id="btn-copy-debater-prompt" type="button" className="btn" onClick={handleCopy}>
             {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
@@ -209,7 +209,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
 
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="hint">
-          Setelah kedua penutup tersimpan, cukup salin satu prompt dan tempel satu jawaban untuk tiap juri.
+          Setelah giliran terakhir tersimpan, cukup salin satu prompt dan tempel satu jawaban untuk tiap juri.
         </span>
         <button id="btn-submit-manual-turn" type="button" className="btn btn--primary" style={{ padding: "11px 20px" }} onClick={handleSave}>
           <IconPlay size={14} /> {stepIndex + 1 === totalSteps ? "Simpan & lanjut ke penilaian" : "Simpan argumen"}

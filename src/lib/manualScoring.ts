@@ -1,10 +1,11 @@
 import { buildSchedule, contentVersion, sharedSources, turnSeconds } from "./debate";
+import { roundQuestions, validQA } from "./qa";
 import { argumentRevisionCount, recordJudgement } from "./revisions";
 import { reconcileResult, validateJudgement, validJudgements } from "./scoring";
 import type { Debate, JudgeScore, ScheduleStep } from "./types";
 
 export function canJudgeManual({ config, turns }: Debate) {
-  if (config.mode !== "manual" || !config.judges.length || !config.criteria.length) return false;
+  if (config.mode === "api" || (config.mode === "qa" && !validQA(config)) || !config.judges.length || !config.criteria.length) return false;
   const schedule = buildSchedule(config);
   return schedule.length === turns.length &&
     [turns, config.judges, config.criteria].every((items) =>
@@ -18,7 +19,7 @@ export function canJudgeManual({ config, turns }: Debate) {
 
 // Short, readable IDs stay unambiguous even when both participants have the same name.
 export function turnCode(step: ScheduleStep) {
-  const phase = step.phase === "opening" ? "OPEN" : step.phase === "closing" ? "CLOSE" : `R${step.round}`;
+  const phase = step.phase === "answer" ? `Q${step.round}` : step.phase === "opening" ? "OPEN" : step.phase === "closing" ? "CLOSE" : `R${step.round}`;
   return `${phase}-${step.side ? "B" : "A"}`;
 }
 
@@ -26,6 +27,7 @@ export function turnCode(step: ScheduleStep) {
 // so prompts for different judges can be copied together and submitted in any order.
 export function transcriptVersion({ id, config, turns }: Debate) {
   return contentVersion([
+    ...(config.mode === "qa" ? [roundQuestions(config)] : []),
     id, config.topic, config.language, sharedSources(config),
     config.debaters.map((d) => [d.name, d.stance]),
     config.criteria.map((c) => [c.id, c.name, c.description]),

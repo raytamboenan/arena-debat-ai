@@ -151,7 +151,7 @@ export default function ManualJudgePanel({ debate, onApply }: Props) {
               className="textarea mono"
               rows={4}
               spellCheck={false}
-              placeholder={`Satu jawaban berisi ${turns.length} penilaian, mulai dari pembukaan A hingga penutup B…`}
+              placeholder={`Satu jawaban berisi ${turns.length} penilaian sesuai urutan giliran…`}
               value={raw}
               aria-invalid={!!error}
               aria-describedby="batch-validation"

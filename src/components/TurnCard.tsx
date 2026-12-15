@@ -36,7 +36,7 @@ export default function TurnCard({
   onSaveManualJudge,
   canRetry,
 }: Props) {
-  const isManual = config.mode === "manual";
+  const isManual = config.mode !== "api";
   const [open, setOpen] = useState(false);
   const [editingText, setEditingText] = useState(false);
   const speech = speechOf(turn);
