@@ -851,6 +851,7 @@ export default function SetupPage() {
         <aside className="setup__side">
           <section className="card start-panel">
             <h2 className="h2">Format debat</h2>
+            <span className="hint">Target 120–135 kata lisan per menit. {cfg.language === "id" && "Angka dihitung sesuai pengucapannya. "}Durasi audio bergantung pada suara dan jeda.</span>
             {isQA ? (
               <>
                 <label className="field">
@@ -904,7 +905,7 @@ export default function SetupPage() {
                       onChange={(e) => set({ rebuttalSeconds: Number(e.target.value) })}
                     >
                       {REBUTTAL_DURATIONS.map((sec) => (
-                        <option key={sec} value={sec}>{sec / 60} menit · {wordRange(sec)} kata</option>
+                        <option key={sec} value={sec}>{sec / 60} menit · {wordRange(sec)} kata lisan</option>
                       ))}
                     </select>
                   </>

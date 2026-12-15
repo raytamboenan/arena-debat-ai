@@ -69,19 +69,9 @@ export default function TurnCard({
     return () => clearInterval(timer);
   }, [thinking]);
 
-  const [speakElapsedSec, setSpeakElapsedSec] = useState(0);
-  useEffect(() => {
-    if (!speaking) return;
-    const t0 = Date.now();
-    const timer = setInterval(() => {
-      setSpeakElapsedSec(Math.floor((Date.now() - t0) / 1000));
-    }, 250);
-    return () => clearInterval(timer);
-  }, [speaking]);
-
-  const remainingSec = Math.max(0, allotSec - speakElapsedSec);
-  const pctRemaining = Math.max(0, Math.min(100, ((allotSec - speakElapsedSec) / allotSec) * 100));
-  const estSpokenSec = turn.status === "done" ? estimateSpeakingSeconds(speech.content) : 0;
+  const estSpokenSec = estimateSpeakingSeconds(editingText ? draft.content : speech.content, config.language);
+  const remainingSec = Math.max(0, allotSec - estSpokenSec);
+  const pctRemaining = remainingSec / allotSec * 100;
 
   return (
     <article className={`turn turn--${side}`} id={`turn-${turn.id}`}>
@@ -105,12 +95,12 @@ export default function TurnCard({
               className={remainingSec <= 10 ? "tag tag--warn mono" : "tag tag--gold mono"}
               style={{ marginLeft: "auto" }}
             >
-              ⏱ {remainingSec > 0 ? `Waktu bicara ${formatClock(remainingSec)}` : "00:00 · Menuntaskan kalimat"}
+              ⏱ {remainingSec > 0 ? `Sisa estimasi ${formatClock(remainingSec)}` : "Jatah bicara tercapai"}
             </span>
           )}
           {turn.status === "done" && estSpokenSec > 0 && (
-            <span className="tag mono" title={`Estimasi durasi pidato lisan dari jatah ${formatClock(allotSec)}`}>
-              ⏱ ~{estSpokenSec} dtk
+            <span className={estSpokenSec > allotSec ? "tag tag--warn mono" : "tag mono"} title={`Estimasi durasi pidato lisan dari jatah ${formatClock(allotSec)}`}>
+              ⏱ ~{formatClock(estSpokenSec)} / {formatClock(allotSec)}{estSpokenSec > allotSec && ` · Lebih ${estSpokenSec - allotSec} dtk`}
             </span>
           )}
           {turn.status === "done" && !editingText && speech.content && (

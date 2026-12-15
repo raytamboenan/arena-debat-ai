@@ -58,9 +58,13 @@ Untuk respons bertahap, waktu tunggu 180 detik dimulai lagi ketika ada teks atau
 
 Gunakan **Hentikan** untuk menjeda. **Lanjutkan** mengulang giliran yang belum selesai dan mempertahankan giliran yang sudah tersimpan. Jika hanya skor yang belum lengkap, pilih **Lengkapi penilaian**.
 
+## Estimasi durasi
+
+Ketiga mode menargetkan 120–135 kata lisan per menit. Estimasi peserta memakai 135 kata per menit dan dibulatkan ke atas dalam detik. Dalam bahasa Indonesia, 2024 dan 6,77% masing-masing dihitung lima kata lisan. Titik tiga digit dibaca sebagai pemisah ribuan. Referensi terpisah tidak dihitung. Ringkasan akhir maksimal 120 kata lisan. Angka asli tetap tersimpan dalam naskah. Durasi sebenarnya bergantung pada suara, tempo dan jeda.
+
 ## Sanggahan dan rujukan
 
-Debat baru menyediakan 2 menit per sanggahan (sekitar 260–330 kata). Di **Format debat**, pilih 1, 2, atau 3 menit dan buka **Fokus tiap ronde sanggahan** untuk melihat tugas peserta. Pembukaan dan penutup masing-masing 1 menit. Debat yang sudah tersimpan mempertahankan durasi lamanya.
+Debat baru menyediakan 2 menit per sanggahan (sekitar 240–270 kata lisan). Di **Format debat**, pilih 1, 2, atau 3 menit dan buka **Fokus tiap ronde sanggahan** untuk melihat tugas peserta. Pembukaan dan penutup masing-masing 1 menit. Debat yang sudah tersimpan mempertahankan durasi lamanya.
 
 Peserta menanggapi klaim terkuat dari giliran terakhir lawan. Hingga enam ronde tersedia untuk menguji klaim utama, kualitas bukti, premis tersembunyi, keberatan terbuka, penjelasan alternatif, dan batas posisi sendiri. Ronde sanggahan terakhir selalu meminta penyelesaian sengketa utama, berapa pun jumlah ronde yang dipilih.
 

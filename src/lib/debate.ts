@@ -1,3 +1,4 @@
+import { SPEAKING_RATE, spokenWords } from "./spoken";
 import { QA_TIMES, roundQuestions } from "./qa";
 import { DEMO_ENDPOINT_ID, toSnapshot } from "./providers";
 import type {
@@ -209,7 +210,7 @@ export function applyPreset(cfg: DebateConfig, preset: Preset): DebateConfig {
 export const SPEAKING_SECONDS_PER_TURN = 60;
 export const DEFAULT_REBUTTAL_SECONDS = 120;
 export const REBUTTAL_DURATIONS = [60, 120, 180];
-export const SPEAKING_WORDS_TARGET = 155;
+export const SPEAKING_WORDS_TARGET = SPEAKING_RATE;
 
 export function turnSeconds(cfg: DebateConfig, phase: Phase): number {
   if (phase === "rebuttal" && cfg.rebuttalSeconds && (cfg.mode === "qa" ? QA_TIMES : REBUTTAL_DURATIONS).includes(cfg.rebuttalSeconds)) {
@@ -220,7 +221,7 @@ export function turnSeconds(cfg: DebateConfig, phase: Phase): number {
 }
 
 export function wordRange(seconds: number) {
-  return `${Math.round(130 * seconds / 60)}–${Math.round(165 * seconds / 60)}`;
+  return `${Math.round(120 * seconds / 60)}–${Math.floor(SPEAKING_RATE * seconds / 60)}`;
 }
 
 export function timingSummary(cfg: DebateConfig, lang: Lang) {
@@ -362,11 +363,8 @@ export function countWords(text: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-/** Estimates formal spoken duration in seconds (~150 words per 60 seconds). */
-export function estimateSpeakingSeconds(text: string): number {
-  const words = countWords(text);
-  if (words === 0) return 0;
-  return Math.max(1, Math.round((words / 150) * 60));
+export function estimateSpeakingSeconds(text: string, lang: Lang = "id"): number {
+  return Math.ceil(spokenWords(text, lang) * 60 / SPEAKING_RATE);
 }
 
 /** Formats seconds into MM:SS (e.g. 60 -> "01:00", 42 -> "00:42"). */

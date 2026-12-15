@@ -32,7 +32,7 @@ for (const language of ["id", "en"] as const) {
       assert.ok(judge.prompt.includes(step.content));
       assert.match(judge.system, id ? /bilangan bulat 0–100/ : /integer scores from 0–100/);
       assert.match(judge.system, id ? /belum tentu palsu/ : /not necessarily false/);
-      assert.match(speech.prompt, step.phase === "rebuttal" ? /260–330/ : /130–165/);
+      assert.match(speech.prompt, step.phase === "rebuttal" ? /240–270/ : /120–135/);
       if (step.phase === "closing") {
         assert.match(speech.prompt, id ? /tanpa bukti atau argumen baru/ : /without introducing new/);
         assert.doesNotMatch(speech.system, /DOI/);
@@ -68,7 +68,7 @@ test("zero or one round, selectable speaking time, old debates and exports stay 
   assert.equal(timingSummary({ ...cfg, rounds: 0 }, "id"), "01:00 / giliran");
   assert.equal(speeches({ ...cfg, rounds: 0 }).length, 4);
   assert.match(toMarkdown(createDebate(legacy)), /01:00 \/ giliran/);
-  for (const [seconds, expected] of [[60, "130–165"], [120, "260–330"], [180, "390–495"]] as const) {
+  for (const [seconds, expected] of [[60, "120–135"], [120, "240–270"], [180, "360–405"]] as const) {
     const single = { ...cfg, rounds: 1, rebuttalSeconds: seconds };
     const turns = speeches(single);
     const reply = fullManualDebaterPrompt(single, turns.slice(0, 2), turns[2]);

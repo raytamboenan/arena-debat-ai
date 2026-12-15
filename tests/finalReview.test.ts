@@ -194,3 +194,11 @@ for (const lang of ["id", "en"] as const) {
     assert.equal(toSpeechText(saved), toSpeechText(d));
   });
 }
+
+test("review budget includes spoken years and excludes the version marker", () => {
+  const d = finished();
+  const v = reviewVersion(d);
+  const text = "kata ".repeat(115) + "2024";
+  assert.equal(currentReview(saveFinalReview(d, reviewMarker(v) + "\n" + text, v)), text);
+  assert.throws(() => saveFinalReview(d, text + " lagi", v), /120 kata/);
+});

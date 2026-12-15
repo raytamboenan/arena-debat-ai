@@ -1,5 +1,6 @@
 "use client";
 
+import { spokenWords, spokenText } from "@/lib/spoken";
 import { useEffect, useState } from "react";
 import { IconCheck, IconChevron, IconCopy, IconPlay, IconRefresh, IconStop } from "@/components/icons";
 import {
@@ -76,7 +77,8 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
   const promptText = fullManualDebaterPrompt(config, prior, step);
   const speech = splitSpeech(reply);
   const words = countWords(speech.content);
-  const estSec = estimateSpeakingSeconds(speech.content);
+  const estSec = estimateSpeakingSeconds(speech.content, config.language);
+  const spoken = spokenWords(speech.content, config.language);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(promptText);
@@ -156,7 +158,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
 
       {/* Step 1: Copy prompt */}
       <div className="field">
-        <span className="label">Langkah 1 — Salin prompt giliran ini ({wordRange(allotSec)} kata)</span>
+        <span className="label">Langkah 1 — Salin prompt giliran ini ({wordRange(allotSec)} kata lisan)</span>
         <span className="hint">{turnFocus(step, config.language, config.mode === "qa")}</span>
         <div className="row">
           <button id="btn-copy-debater-prompt" type="button" className="btn" onClick={handleCopy}>
@@ -181,7 +183,7 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
         <label htmlFor="manual-turn-input" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
           <span>Langkah 2 — Tempel jawaban dari AI</span>
           <span className="mono faint">
-            Estimasi bicara ~{estSec} dtk / {formatClock(allotSec)} ({words} kata)
+            Estimasi bicara ~{estSec} dtk / {formatClock(allotSec)} ({words} kata tertulis · {spoken} kata lisan)
           </span>
         </label>
         <textarea
@@ -195,6 +197,15 @@ export default function ManualWorkbench({ config, prior, step, stepIndex, totalS
         <span className="hint">
           Tempel jawaban lengkap. Bagian setelah <code>{referenceMarker[config.language]}</code> disimpan sebagai referensi dan tidak dibacakan.
         </span>
+        {estSec > allotSec && <div role="status" className="warn-box">
+          Estimasi melebihi jatah {estSec - allotSec} detik. Ringkas pengulangan tanpa menghapus data. Naskah tetap bisa disimpan utuh.
+        </div>}
+        {config.language === "id" && /\d/.test(speech.content) && (
+          <details className="speech-notes">
+            <summary>Pratinjau pengucapan angka</summary>
+            <p>{spokenText(speech.content)}</p>
+          </details>
+        )}
         {speech.references && (
           <details className="speech-notes">
             <summary>Referensi terpisah · lihat pratinjau naskah</summary>

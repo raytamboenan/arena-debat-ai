@@ -1,3 +1,4 @@
+import { spokenText, spokenWords } from "../src/lib/spoken";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { finalizeDebaterSpeech, streamDebaterTurn } from "../src/lib/clientLlm";
@@ -143,4 +144,25 @@ test("mocked API stream and continuation keep references outside spoken text", a
   assert.ok(!requests[1].includes(ref));
   assert.deepEqual(cut, { content: "Guru di kelas itu sama.", references: ref });
   await assert.rejects(finalizeDebaterSpeech(config, step, "[[REFERENSI]]\nOnly notes", [endpoint]), /naskah/);
+});
+
+test("Indonesian speaking time expands numbers without modifying speech", () => {
+  assert.equal(spokenText("1997–2014"), "seribu sembilan ratus sembilan puluh tujuh sampai dua ribu empat belas");
+  assert.equal(spokenText("Pada 2024, naik 6,77%."), "Pada dua ribu dua puluh empat, naik enam koma tujuh tujuh persen.");
+  assert.equal(spokenText("Rp1.250.000"), "satu juta dua ratus lima puluh ribu rupiah");
+  assert.equal(spokenText("Rp2,05 triliun"), "dua koma nol lima triliun rupiah");
+  assert.equal(spokenText("ke-2 dan −3,5%"), "kedua dan minus tiga koma lima persen");
+  assert.equal(spokenWords("1997–2014"), 11);
+  assert.equal(spokenText("In 2024", "en"), "In 2024");
+  const speech = splitSpeech("Pada 2024.\n[[REFERENSI]]\nBPS 1997–2014.");
+  assert.equal(spokenWords(speech.content), 6);
+  assert.equal(speech.content, "Pada 2024.");
+});
+
+test("spoken budgets warn at the first word past one minute or ninety seconds", () => {
+  for (const [limit, words] of [[60,135],[90,202],[120,270],[150,337]]) {
+    const line = "kata ".repeat(words - 5) + "6,77%";
+    assert.equal(estimateSpeakingSeconds(line), limit);
+    assert.equal(estimateSpeakingSeconds(line + " lagi"), limit + 1);
+  }
 });

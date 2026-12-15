@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { copyToClipboard } from "@/components/ManualWorkbench";
 import { IconCheck, IconCopy, IconDownload, IconEdit, IconUpload } from "@/components/icons";
 import { SUMMARY_WORDS } from "@/lib/qa";
-import { countWords } from "@/lib/debate";
+import { spokenWords } from "@/lib/spoken";
 import { exportMarkdown, exportScript } from "@/lib/export";
 import { currentReview, readReview } from "@/lib/finalReview";
 import { fullFinalReviewPrompt } from "@/lib/prompts";
@@ -134,7 +134,7 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
               onChange={(e) => { setDraft(e.target.value); setError(""); setMessage(""); }}
               aria-describedby="review-help"
             />
-            <span className="hint">{countWords(draft.trim().replace(/^\[\[ARENA-[^\]]+\]\]/, ""))}/{SUMMARY_WORDS} kata · Maksimal 1 menit pada 120 kata per menit.</span>
+            <span className="hint">{spokenWords(draft.trim().replace(/^\[\[ARENA-[^\]]+\]\]/, ""), debate.config.language)}/{SUMMARY_WORDS} kata lisan · Maksimal 1 menit pada 120 kata per menit.</span>
             <span id="review-help" className="hint">
               {draft.trim() && !draft.trim().startsWith("[[ARENA-") && draft !== saved
                 ? "Teks tanpa kode versi. Pastikan isi ulasan sesuai dengan debat dan skor terbaru."
@@ -168,7 +168,7 @@ export default function FinalReviewPanel({ debate, version, onSave }: Props) {
               onClick={() => { setDraft(saved); setMessage(""); setError(""); setEditing(true); }}>
               <IconEdit size={14} /> Edit
             </button>
-            <span className="hint">{countWords(saved)} kata</span>
+            <span className="hint">{spokenWords(saved, debate.config.language)} kata lisan</span>
           </div>
           <span className="hint">Markdown lengkap memuat nilai tiap juri dan catatan ini untuk dibacakan moderator setelah pengumuman hasil.</span>
         </>

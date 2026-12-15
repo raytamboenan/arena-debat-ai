@@ -89,7 +89,7 @@ function context(cfg: DebateConfig, prior: Turn[], step: ScheduleStep) {
 function timing(cfg: DebateConfig, step: ScheduleStep) {
   const seconds = turnSeconds(cfg, step.phase);
   return cfg.language === "id"
-    ? `${seconds} detik, sekitar ${wordRange(seconds)} kata`
+    ? `${seconds} detik, sekitar ${wordRange(seconds)} kata lisan setelah angka dieja`
     : `${seconds} seconds, about ${wordRange(seconds)} words`;
 }
 
@@ -148,6 +148,9 @@ Prefer relevant supplied research. Check primary sources if browsing is availabl
     context(cfg, prior, step),
     `${id ? "Giliranmu" : "Your turn"} — ${phaseLabel(step, cfg.language)} · ${timing(cfg, step)}`,
     assignment(cfg, step),
+    id
+      ? "Hitung durasi setelah angka dibaca lengkap. Contoh 2024 dibaca dua ribu dua puluh empat dan 6,77% dibaca enam koma tujuh tujuh persen. Tetap tulis angka dalam digit. Sisakan jeda alami. Bila melebihi jatah, ringkas pengantar dan pengulangan, pertahankan bukti, pembanding dan kesimpulan. Jangan hitung catatan referensi."
+      : "Budget for numbers read aloud and natural pauses. Trim repetition before evidence, comparisons or conclusions. Exclude reference notes.",
     id
       ? `Tulis ucapan saja terlebih dahulu, tanpa label, judul atau Markdown. Tuntaskan kalimat penutup. Batas waktu dan jumlah kata hanya berlaku untuk ucapan.
 ${step.phase === "closing" ? "Jika merujuk bukti terdahulu," : "Wajib:"} setelah ucapan tulis ${referenceMarker.id} persis di baris tersendiri. Di bawahnya tulis satu catatan per sumber berisi klaim yang didukung, penulis atau lembaga, judul atau bagian teks, serta tahun jika diketahui. Cantumkan tautan hanya jika pasti. Bagian ini hanya untuk juri dan editor. Untuk penalaran murni, tulis premis, langkah inferensi dan contoh uji dalam catatan.`
@@ -336,7 +339,7 @@ export function fullFinalReviewPrompt(debate: Debate) {
     ...transcript,
     id ? "=== AKHIR TRANSKRIP ===" : "=== END OF TRANSCRIPT ===",
     id
-      ? `Salin kode berikut persis pada baris pertama. Setelahnya tulis satu ulasan dalam 2–3 paragraf Bahasa Indonesia yang alami dan enak dibacakan, maksimal ${SUMMARY_WORDS} kata untuk durasi satu menit. Bahas kedua peserta dalam alur yang sama. Tanpa judul, daftar, Markdown, JSON atau pengantar.`
+      ? `Salin kode berikut persis pada baris pertama. Setelahnya tulis satu ulasan dalam 2–3 paragraf Bahasa Indonesia yang alami dan enak dibacakan, maksimal ${SUMMARY_WORDS} kata lisan setelah angka dieja untuk durasi satu menit. Bahas kedua peserta dalam alur yang sama. Tanpa judul, daftar, Markdown, JSON atau pengantar.`
       : `Copy the following code exactly on the first line. Then write one continuous review in 2–3 natural English paragraphs suitable for narration, at most ${SUMMARY_WORDS} words for one minute. Cover both speakers together. No headings, lists, Markdown, JSON or preamble.`,
     reviewMarker(version),
   ].filter(Boolean).join("\n\n");
